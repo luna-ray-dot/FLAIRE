@@ -39,6 +39,10 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   bool _isLoading = false;
   bool _isUsernameLooked = false; // Verified users cannot change username
   String? _originalDisplayName; // Store original name for comparison
+  
+  // Validation patterns
+  static final _emailPattern = RegExp(r'^[\w-\.]+@([\w-]+\.)+[\w-]{2,4}$');
+  static final _phonePattern = RegExp(r'^\+?[\d\s\-\(\)]+$');
 
   @override
   void initState() {
@@ -337,8 +341,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
               if (value == null || value.trim().isEmpty) {
                 return 'Email is required';
               }
-              if (!RegExp(r'^[\w-\.]+@([\w-]+\.)+[\w-]{2,4}$')
-                  .hasMatch(value)) {
+              if (!_emailPattern.hasMatch(value)) {
                 return 'Please enter a valid email';
               }
               return null;
@@ -353,7 +356,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
             keyboardType: TextInputType.phone,
             validator: (value) {
               if (value != null && value.isNotEmpty) {
-                if (!RegExp(r'^\+?[\d\s\-\(\)]+$').hasMatch(value)) {
+                if (!_phonePattern.hasMatch(value)) {
                   return 'Please enter a valid phone number';
                 }
               }
