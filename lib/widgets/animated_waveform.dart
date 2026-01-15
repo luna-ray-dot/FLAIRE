@@ -309,7 +309,8 @@ class _CircularWaveformIndicatorState extends State<CircularWaveformIndicator>
                     ),
                     boxShadow: [
                       BoxShadow(
-                        color: widget.color.withValues(alpha: _currentLevel * 0.6),
+                        color:
+                            widget.color.withValues(alpha: _currentLevel * 0.6),
                         blurRadius: 20 * _currentLevel,
                         spreadRadius: 5 * _currentLevel,
                       ),

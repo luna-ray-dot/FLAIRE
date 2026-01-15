@@ -686,7 +686,8 @@ class _AnimatedXPCounterState extends State<AnimatedXPCounter>
                   borderRadius: BorderRadius.circular(8),
                   boxShadow: [
                     BoxShadow(
-                      color: _xpGoldColor.withValues(alpha: 0.5 * (1 - glowValue)),
+                      color:
+                          _xpGoldColor.withValues(alpha: 0.5 * (1 - glowValue)),
                       blurRadius: 20 * (1 - glowValue),
                       spreadRadius: 5 * (1 - glowValue),
                     ),
@@ -1416,8 +1417,10 @@ class _AnimatedStreakFireState extends State<AnimatedStreakFire>
                     shape: BoxShape.circle,
                     boxShadow: [
                       BoxShadow(
-                        color: fireColor.withValues(alpha: 0.3 +
-                            math.sin(_controller.value * 4 * math.pi) * 0.2),
+                        color: fireColor.withValues(
+                            alpha: 0.3 +
+                                math.sin(_controller.value * 4 * math.pi) *
+                                    0.2),
                         blurRadius: 15,
                         spreadRadius: 2,
                       ),
@@ -1488,8 +1491,8 @@ class _TouchRippleState extends State<TouchRipple>
 
   @override
   Widget build(BuildContext context) {
-    final rippleColor =
-        widget.rippleColor ?? Theme.of(context).primaryColor.withValues(alpha: 0.2);
+    final rippleColor = widget.rippleColor ??
+        Theme.of(context).primaryColor.withValues(alpha: 0.2);
 
     return GestureDetector(
       onTapDown: _onTapDown,
