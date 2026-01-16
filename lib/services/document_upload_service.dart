@@ -236,11 +236,20 @@ class DocumentUploadService {
       Logger.error(
           '❌ Failed to process document: $fileName', null, e, stackTrace);
 
-      // Provide user-friendly error message
+      // Provide user-friendly error message with more context
       if (e is DioException) {
+        Logger.error('❌ DioException details:', null, e);
+        Logger.error('   Type: ${e.type}');
+        Logger.error('   Message: ${e.message}');
+        Logger.error('   Response: ${e.response?.data}');
+        Logger.error('   Status Code: ${e.response?.statusCode}');
         throw _handleDioException(e);
       }
 
+      // Log the actual exception type for debugging
+      Logger.error('❌ Exception type: ${e.runtimeType}');
+      Logger.error('❌ Exception message: $e');
+      
       rethrow;
     }
   }
@@ -422,6 +431,8 @@ class DocumentUploadService {
   /// Internal method for DOCX to PDF conversion
   Future<File> _convertDocxToPdfInternal(File docxFile) async {
     try {
+      Logger.info('📝 CloudConvert Step 1: Creating conversion job...');
+      
       // Step 1: Create a job
       final createJobResponse = await _dio.post(
         '$_cloudConvertBaseUrl/jobs',
@@ -448,11 +459,14 @@ class DocumentUploadService {
         },
       );
 
+      Logger.info('✅ CloudConvert job created successfully');
       final jobData = createJobResponse.data['data'] as Map<String, dynamic>;
       final uploadTask = (jobData['tasks'] as List).firstWhere(
         (task) => task['name'] == 'upload-docx',
       );
 
+      Logger.info('📝 CloudConvert Step 2: Uploading DOCX file...');
+      
       // Step 2: Upload the DOCX file
       final uploadUrl = uploadTask['result']['form']['url'] as String;
       final uploadParameters =
@@ -464,7 +478,10 @@ class DocumentUploadService {
       });
 
       await _dio.post(uploadUrl, data: formData);
+      Logger.info('✅ DOCX file uploaded to CloudConvert');
 
+      Logger.info('📝 CloudConvert Step 3: Waiting for conversion...');
+      
       // Step 3: Wait for conversion to complete
       String jobId = jobData['id'] as String;
       Map<String, dynamic>? completedJob;
@@ -479,20 +496,33 @@ class DocumentUploadService {
             headers: {
               'Authorization': 'Bearer $_cloudConvertApiKey',
             },
-          ),
+          },
         );
 
         completedJob = statusResponse.data['data'] as Map<String, dynamic>;
         final status = completedJob['status'] as String;
+        
+        Logger.info('   Conversion status: $status (attempt ${i + 1}/30)');
 
-        if (status == 'finished') break;
+        if (status == 'finished') {
+          Logger.info('✅ Conversion completed successfully');
+          break;
+        }
         if (status == 'error') {
-          throw Exception('CloudConvert job failed');
+          final errorMsg = completedJob['message'] ?? 'Unknown CloudConvert error';
+          Logger.error('❌ CloudConvert job failed: $errorMsg');
+          throw Exception('CloudConvert job failed: $errorMsg');
         }
       }
 
+      if (completedJob!['status'] != 'finished') {
+        throw Exception('CloudConvert conversion timeout - job did not complete in 60 seconds');
+      }
+
+      Logger.info('📝 CloudConvert Step 4: Downloading converted PDF...');
+      
       // Step 4: Download the converted PDF
-      final exportTask = (completedJob!['tasks'] as List).firstWhere(
+      final exportTask = (completedJob['tasks'] as List).firstWhere(
         (task) => task['name'] == 'export-pdf',
       );
 
