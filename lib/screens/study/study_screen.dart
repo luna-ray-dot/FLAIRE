@@ -1006,7 +1006,8 @@ class _StudyScreenState extends State<StudyScreen> {
           .collection('flashcards')
           .doc(userId)
           .collection('cards')
-          .where('subjectId', isEqualTo: courseId)
+          .where('courseId',
+              isEqualTo: courseId) // FIX: Use courseId instead of subjectId
           .limit(1)
           .get();
 
