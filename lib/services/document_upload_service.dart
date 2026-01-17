@@ -2,6 +2,7 @@ import 'dart:io';
 import 'dart:convert';
 import 'package:dio/dio.dart';
 import 'package:path/path.dart' as path;
+import 'package:docx_to_text/docx_to_text.dart';
 import '../config/environment_config.dart';
 import '../utils/logger.dart';
 import '../utils/network_helper.dart';
@@ -180,16 +181,29 @@ class DocumentUploadService {
 
         case DocumentType.docx:
         case DocumentType.doc:
-          if (!isDocxConversionAvailable) {
-            throw Exception(
-                'DOCX conversion not available. CLOUDCONVERT_API_KEY not configured. '
-                'Get your API key from https://cloudconvert.com/dashboard/api/v2/keys');
+          try {
+            // Primary method: Use local extraction (FREE, FAST, OFFLINE)
+            Logger.info('🚀 Using local DOCX extraction (no API costs)...');
+            extractedText = await _extractTextFromDocxLocally(file);
+            pageCount = 1;
+          } catch (e) {
+            // Fallback: Use CloudConvert if local extraction fails
+            Logger.info(
+                '⚠️ Local DOCX extraction failed, trying CloudConvert fallback...');
+            Logger.info('   Error: $e');
+
+            if (!isDocxConversionAvailable) {
+              throw Exception(
+                  'DOCX extraction failed and CloudConvert not available. '
+                  'Error: $e');
+            }
+
+            Logger.info('🔄 Falling back to CloudConvert API...');
+            final convertedPdf = await _convertDocxToPdf(file);
+            final pdfResult = await _extractTextFromPdf(convertedPdf);
+            extractedText = pdfResult['text'] as String;
+            pageCount = pdfResult['pageCount'] as int;
           }
-          // Convert to PDF first, then extract text
-          final convertedPdf = await _convertDocxToPdf(file);
-          final pdfResult = await _extractTextFromPdf(convertedPdf);
-          extractedText = pdfResult['text'] as String;
-          pageCount = pdfResult['pageCount'] as int;
           break;
 
         case DocumentType.txt:
@@ -416,7 +430,30 @@ class DocumentUploadService {
     }
   }
 
+  /// Extract text directly from DOCX file using local parser (FREE & OFFLINE)
+  /// This method eliminates the need for CloudConvert API, saving costs and improving speed
+  Future<String> _extractTextFromDocxLocally(File docxFile) async {
+    Logger.info('📄 Extracting text from DOCX locally (no API needed)...');
+
+    try {
+      final bytes = await docxFile.readAsBytes();
+      final text = docxToText(bytes);
+
+      if (text.trim().isEmpty) {
+        throw Exception(
+            'No text could be extracted from DOCX file. The file may be empty or corrupted.');
+      }
+
+      Logger.info('✅ Extracted ${text.length} characters from DOCX locally');
+      return text;
+    } catch (e, stackTrace) {
+      Logger.error('❌ Local DOCX extraction failed: $e', null, e, stackTrace);
+      rethrow;
+    }
+  }
+
   /// Convert DOCX to PDF using CloudConvert API (with retry)
+  /// NOTE: This is now a FALLBACK method. Primary extraction uses _extractTextFromDocxLocally
   Future<File> _convertDocxToPdf(File docxFile) async {
     Logger.info('🔄 Converting DOCX to PDF using CloudConvert...');
 
