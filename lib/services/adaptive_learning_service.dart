@@ -108,7 +108,7 @@ class AdaptiveLearningService {
       // Calculate from chapters if still 0
       if (estimatedHours == 0) {
         estimatedHours = mappedChapters.fold<int>(
-            0, (sum, chapter) => sum + chapter.estimatedHours);
+            0, (total, chapter) => total + chapter.estimatedHours);
       }
 
       final course = Course(

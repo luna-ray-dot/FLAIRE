@@ -7,12 +7,11 @@ import '../utils/logger.dart';
 
 /// Document provider for managing uploaded documents and courses
 class DocumentProvider extends ChangeNotifier {
-
   DocumentProvider({required IntegrationService integrationService})
       : _integrationService = integrationService;
   final IntegrationService _integrationService;
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
-  
+
   List<Course> _courses = [];
   List<Map<String, dynamic>> _documents = [];
   bool _isLoading = false;
@@ -28,17 +27,30 @@ class DocumentProvider extends ChangeNotifier {
   Future<void> loadCourses() async {
     _setLoading(true);
     try {
+      Logger.info('📚 Loading courses...');
       final result = await _integrationService.getCourses();
       if (result.isSuccess) {
+        Logger.info('✅ Got ${result.data?.length ?? 0} courses from Firestore');
         // Convert maps to Course objects
-        _courses = (result.data ?? [])
-            .map((map) => Course.fromMap(map))
-            .toList();
+        _courses = (result.data ?? []).map((map) {
+          try {
+            Logger.info(
+                '   Parsing course: ${map['title']} (ID: ${map['id']})');
+            return Course.fromMap(map);
+          } catch (e) {
+            Logger.error('   ❌ Failed to parse course: $e');
+            Logger.error('   Course data: $map');
+            rethrow;
+          }
+        }).toList();
+        Logger.info('✅ Successfully loaded ${_courses.length} courses');
         _error = null;
       } else {
+        Logger.error('❌ Failed to get courses: ${result.errorMessage}');
         _error = result.errorMessage;
       }
     } catch (e) {
+      Logger.error('❌ Error loading courses: $e');
       _error = e.toString();
     } finally {
       _setLoading(false);
@@ -72,13 +84,13 @@ class DocumentProvider extends ChangeNotifier {
     try {
       // Determine file type from extension
       final fileType = fileName.split('.').last.toLowerCase();
-      
+
       final result = await _integrationService.uploadDocument(
         filePath: filePath,
         fileName: fileName,
         fileType: fileType,
       );
-      
+
       if (result.isSuccess) {
         // Refresh courses
         await loadCourses();
@@ -86,7 +98,7 @@ class DocumentProvider extends ChangeNotifier {
         final course = Course.fromMap(result.data ?? {});
         return Result.success(course);
       }
-      
+
       return Result.error(result.errorMessage ?? 'Failed to upload document');
     } catch (e) {
       return Result.error(e.toString());
@@ -102,12 +114,12 @@ class DocumentProvider extends ChangeNotifier {
     _setLoading(true);
     try {
       final result = await _integrationService.deleteDocument(documentId);
-      
+
       if (result.isSuccess) {
         // Refresh documents
         await loadDocuments();
       }
-      
+
       return result;
     } catch (e) {
       return Result.error(e.toString());
@@ -128,7 +140,8 @@ class DocumentProvider extends ChangeNotifier {
         final course = Course.fromMap(result.data ?? {});
         return Result.success(course);
       }
-      return Result.error(result.errorMessage ?? 'Failed to get course details');
+      return Result.error(
+          result.errorMessage ?? 'Failed to get course details');
     } catch (e) {
       return Result.error(e.toString());
     } finally {
@@ -146,10 +159,11 @@ class DocumentProvider extends ChangeNotifier {
     _setLoading(true);
     try {
       // Load course details from Firestore
-      final courseDoc = await _firestore.collection('courses').doc(courseId).get();
+      final courseDoc =
+          await _firestore.collection('courses').doc(courseId).get();
       if (courseDoc.exists) {
         final course = Course.fromFirestore(courseDoc);
-        
+
         // Update or add course to local state
         final existingIndex = _courses.indexWhere((c) => c.id == courseId);
         if (existingIndex != -1) {
@@ -157,7 +171,7 @@ class DocumentProvider extends ChangeNotifier {
         } else {
           _courses.add(course);
         }
-        
+
         // Load course documents
         await _loadCourseDocuments(courseId);
       }
@@ -183,21 +197,21 @@ class DocumentProvider extends ChangeNotifier {
     try {
       // Delete course from Firestore
       await _firestore.collection('courses').doc(courseId).delete();
-      
+
       // Delete associated documents
       final documentsSnapshot = await _firestore
           .collection('documents')
           .where('courseId', isEqualTo: courseId)
           .get();
-      
+
       for (final doc in documentsSnapshot.docs) {
         await doc.reference.delete();
       }
-      
+
       // Remove from local state
       _courses.removeWhere((course) => course.id == courseId);
       _documents.removeWhere((doc) => doc['courseId'] == courseId);
-      
+
       notifyListeners();
     } catch (e) {
       _error = e.toString();
@@ -217,7 +231,7 @@ class DocumentProvider extends ChangeNotifier {
           .where('courseId', isEqualTo: courseId)
           .orderBy('uploadedAt', descending: true)
           .get();
-      
+
       final courseDocuments = documentsSnapshot.docs.map((doc) {
         final data = doc.data();
         return {
@@ -225,7 +239,7 @@ class DocumentProvider extends ChangeNotifier {
           ...data,
         };
       }).toList();
-      
+
       // Add course documents to local state
       for (final doc in courseDocuments) {
         if (!_documents.any((existingDoc) => existingDoc['id'] == doc['id'])) {

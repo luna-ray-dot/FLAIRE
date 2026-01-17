@@ -936,8 +936,17 @@ class _StudyScreenState extends State<StudyScreen> {
     );
   }
 
-  void _showSubjectSelectionDialog() {
+  void _showSubjectSelectionDialog() async {
     final l10n = AppLocalizations.of(context);
+    final documentProvider =
+        Provider.of<DocumentProvider>(context, listen: false);
+
+    // Refresh courses before showing dialog
+    Logger.info('🔄 Refreshing courses before showing dialog...');
+    await documentProvider.loadCourses();
+    Logger.info('📚 Courses loaded: ${documentProvider.courses.length}');
+
+    if (!mounted) return;
 
     showDialog(
       context: context,
@@ -946,6 +955,8 @@ class _StudyScreenState extends State<StudyScreen> {
             style: ResponsiveTypography.headline2(context)),
         content: Consumer<DocumentProvider>(
           builder: (context, documentProvider, child) {
+            Logger.info(
+                '🎯 Dialog rendering with ${documentProvider.courses.length} courses');
             if (documentProvider.courses.isEmpty) {
               return Text(
                 l10n?.noCoursesAvailable ??
