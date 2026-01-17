@@ -2561,6 +2561,17 @@ service cloud.firestore {
     }
     
     // ============================================================================
+    // DAILY FLASHCARD QUEUE
+    // ============================================================================
+    
+    // Daily flashcard queue - users can only access their own queued flashcards
+    match /daily_flashcard_queue/{queueId} {
+      allow read: if isAuthenticated() && resource.data.userId == request.auth.uid;
+      allow create: if isAuthenticated() && request.resource.data.userId == request.auth.uid;
+      allow update, delete: if isAuthenticated() && resource.data.userId == request.auth.uid;
+    }
+    
+    // ============================================================================
     // CATCH-ALL DENY
     // ============================================================================
     
