@@ -130,6 +130,34 @@ class AdaptiveLearningService {
           await _firestore.collection('courses').add(course.toFirestore());
       final savedCourse = course.copyWith(id: docRef.id);
 
+      // DEBUG: Verify chapters were saved correctly
+      Logger.adaptive('✅ Course document created with ID: ${docRef.id}');
+      Logger.adaptive('   📊 Chapters in memory: ${course.chapters.length}');
+      Logger.adaptive(
+          '   📊 Serialized chapters: ${course.toFirestore()['chapters']}');
+
+      // Verify by reading back from server
+      try {
+        final verifyDoc =
+            await docRef.get(const GetOptions(source: Source.server));
+        if (verifyDoc.exists) {
+          final verifyData = verifyDoc.data();
+          final savedChapters = (verifyData?['chapters'] as List?)?.length ?? 0;
+          if (savedChapters == 0) {
+            Logger.error(
+                '⚠️ WARNING: Course saved but chapters array is EMPTY in Firestore!');
+            Logger.error('   Expected: ${course.chapters.length} chapters');
+            Logger.error('   Actual in Firestore: $savedChapters chapters');
+            Logger.error('   Raw Firestore data: $verifyData');
+          } else {
+            Logger.adaptive(
+                '✅ Verified: $savedChapters chapters saved to Firestore');
+          }
+        }
+      } catch (e) {
+        Logger.error('⚠️ Could not verify course save: $e');
+      }
+
       Logger.adaptive('Course created successfully: ${savedCourse.id}');
       return savedCourse;
     } catch (e) {

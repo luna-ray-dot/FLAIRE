@@ -84,6 +84,7 @@ class DuplicateCourseCleanup {
   }
 
   /// Delete ALL courses with 0 chapters (empty courses)
+  /// BUT: Only if they're older than 5 minutes (to avoid race conditions with newly created courses)
   static Future<Map<String, dynamic>> cleanupEmptyCourses({
     required String userId,
   }) async {
@@ -99,17 +100,38 @@ class DuplicateCourseCleanup {
       final docs = snapshot.docs;
       debugPrint('📊 Found ${docs.length} total courses');
 
-      // Filter to only empty courses (0 chapters)
+      // Filter to only empty courses (0 chapters) that are OLDER than 5 minutes
+      final now = DateTime.now();
       final emptyCourses = docs.where((doc) {
         final data = doc.data();
         final chapters = data['chapters'] as List<dynamic>?;
+
+        // Safety check: Don't delete recently created courses (< 5 minutes old)
+        // This prevents race conditions where cleanup runs before course data is fully synced
+        final createdAt = (data['createdAt'] as Timestamp?)?.toDate();
+        if (createdAt != null) {
+          final age = now.difference(createdAt);
+          if (age.inMinutes < 5) {
+            // Course is less than 5 minutes old - give it time to populate
+            debugPrint(
+                '⏭️ Skipping recent course (${age.inSeconds}s old): ${doc.id}');
+            return false;
+          }
+        } else {
+          // No createdAt timestamp - skip deletion to be safe
+          debugPrint(
+              '⚠️ Skipping course without createdAt timestamp: ${doc.id}');
+          return false;
+        }
+
         return chapters == null || chapters.isEmpty;
       }).toList();
 
-      debugPrint('📊 Found ${emptyCourses.length} empty courses (0 chapters)');
+      debugPrint(
+          '📊 Found ${emptyCourses.length} empty courses (older than 5 min)');
 
       if (emptyCourses.isEmpty) {
-        debugPrint('✅ No empty courses found - nothing to clean up');
+        debugPrint('✅ No old empty courses found - nothing to clean up');
         return {
           'success': true,
           'found': 0,
