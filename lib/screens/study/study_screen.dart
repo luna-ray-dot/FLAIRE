@@ -1011,19 +1011,20 @@ class _StudyScreenState extends State<StudyScreen> {
       return;
     }
 
-    // 🔥 NEW: Check if course has flashcards before starting session
+    // Check if course has flashcards before starting session.
+    // IMPORTANT: Flashcards are stored in the top-level `flashcards` collection
+    // with `userId` + `subjectId` fields (see `FlashcardsProvider.getBaseQuery`).
     try {
       final flashcardsSnapshot = await FirebaseFirestore.instance
           .collection('flashcards')
-          .doc(userId)
-          .collection('cards')
-          .where('courseId',
-              isEqualTo: courseId) // FIX: Use courseId instead of subjectId
+          .where('userId', isEqualTo: userId)
+          .where('subjectId', isEqualTo: courseId)
           .limit(1)
           .get();
 
       if (flashcardsSnapshot.docs.isEmpty) {
         if (!mounted) return;
+
         // Show helpful dialog
         showDialog(
           context: context,
