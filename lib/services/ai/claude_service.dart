@@ -1818,49 +1818,127 @@ $groundingContext
 
 ---
 
-TASK: Create EXACTLY $dynamicCount flashcards from the SOURCE MATERIAL above.
+You are an EXPERT EDUCATOR creating WORLD-CLASS learning materials that BUILD UNDERSTANDING, not just test recall.
+
+TASK: Create EXACTLY $dynamicCount exceptional flashcards from the SOURCE MATERIAL above.
 
 Title: $title
 Difficulty: $difficulty
 
-FLASHCARD FORMAT (return ONLY valid JSON array):
+═══════════════════════════════════════════════════════════════════
+FLASHCARD FORMAT - EACH CARD MUST BE COMPREHENSIVE:
+═══════════════════════════════════════════════════════════════════
+
 [
   {
-    "concept": "Concept name from source (cite fact # if possible)",
-    "conceptNotes": "Detailed explanation using ONLY information from source. Minimum 3-4 sentences. Include direct quotes where appropriate.",
-    "example": "Practical example - use examples FROM the source material when available, or create examples that directly illustrate source concepts.",
-    "question": "Application question that can be answered from the source material.",
-    "options": [
-      "Option A - based on source content",
-      "Option B - correct answer from source",
-      "Option C - plausible based on source",
-      "Option D - related to source content"
+    "concept": "Clear, specific concept name from source",
+    
+    "conceptNotes": "COMPREHENSIVE EXPLANATION (8-12 sentences minimum):
+    
+    PARAGRAPH 1 - DEFINITION (2-3 sentences): Start with a precise, clear definition. Use simple language first, then technical terms. Make it crystal clear what this IS.
+    
+    PARAGRAPH 2 - WHY IT MATTERS (2-3 sentences): Explain the real-world importance. Why should a student care? What problems does it solve? What happens without it?
+    
+    PARAGRAPH 3 - HOW IT WORKS (3-4 sentences): Explain the mechanism, process, or structure. Break down the steps or components. Use analogies if helpful.
+    
+    PARAGRAPH 4 - KEY INSIGHTS (2-3 sentences): Common mistakes to avoid, nuances, edge cases, or important distinctions from similar concepts.
+    
+    Include: analogies, visual descriptions, memory hooks where appropriate.",
+    
+    "examples": [
+      {
+        "scenario": "Specific, detailed real-world situation (2-3 sentences)",
+        "application": "How the concept applies in this scenario (1-2 sentences)",
+        "outcome": "What happens as a result (1 sentence)"
+      },
+      {
+        "scenario": "Different context showing the concept's versatility",
+        "application": "Different way the concept applies",
+        "outcome": "Different but consistent result"
+      },
+      {
+        "counterExample": "Common MISTAKE or what NOT to do",
+        "problem": "Why this approach fails",
+        "lesson": "What to learn from the error"
+      }
     ],
+    
+    "visualCue": "Vivid mental image or diagram description (1-2 sentences) that captures the essence of this concept. Make it memorable and specific to the content.",
+    
+    "memoryHook": "Mnemonic, acronym, analogy, rhyme, or story (1 sentence) that makes this concept stick. Be creative and specific.",
+    
+    "question": "HIGHER-ORDER THINKING question that requires ANALYSIS, APPLICATION, or EVALUATION (not simple recall). Use scenarios, 'what-if' situations, or judgment-based questions. Avoid 'What is...?' or 'Define...' questions.",
+    
+    "options": [
+      "Option A: Plausible but wrong - represents a common misunderstanding",
+      "Option B: CORRECT - demonstrates the key principle correctly",
+      "Option C: Plausible but wrong - represents a different misconception",
+      "Option D: Tempting but wrong - represents a subtle error in reasoning"
+    ],
+    
     "correctAnswer": 1,
-    "explanation": "Explanation referencing the source material - explain why correct and why others are wrong.",
+    
+    "explanation": "TEACHING EXPLANATION (8+ sentences):
+    
+    ✅ WHY THE CORRECT ANSWER WORKS (3 sentences): Explain the core reasoning. What principle does it demonstrate? How should students think about this?
+    
+    ❌ WHY OPTION A IS WRONG (2 sentences): What specific misunderstanding does this represent? How to avoid this trap?
+    
+    ❌ WHY OPTION C IS WRONG (2 sentences): What different misconception is this? What's the flaw in reasoning?
+    
+    ❌ WHY OPTION D IS WRONG (2 sentences): What subtle error is here? Why is it tempting but incorrect?
+    
+    💡 MEMORY TIP (1 sentence): A specific trick to remember this concept.
+    
+    🎯 KEY TAKEAWAY (1 sentence): The one essential thing to remember.",
+    
     "difficulty": "$difficulty",
+    "bloomsLevel": "application|analysis|evaluation",
     "needsDiagram": true,
-    "diagramPrompt": "Educational diagram showing [specific concept from source]. Use only concepts that appear in the source.",
-    "diagramType": "labeled_diagram",
-    "sourceReference": "Brief note about which part of source this comes from"
+    "diagramPrompt": "Educational diagram showing [specific visual concept from source]. Include labeled parts, relationships, or process flow. Only use elements that appear in the source.",
+    "diagramType": "labeled_diagram|flowchart|comparison_chart|process_diagram",
+    "sourceReference": "Which part of the source material this comes from"
   }
 ]
 
-ANTI-HALLUCINATION RULES:
+═══════════════════════════════════════════════════════════════════
+BLOOM'S TAXONOMY DISTRIBUTION (Target percentages):
+═══════════════════════════════════════════════════════════════════
+- 25% Application: "How would you use this in [scenario]?"
+- 40% Analysis: "Compare/contrast...", "What's the relationship between..."
+- 25% Evaluation: "Which approach is best when...", "What's the most important..."
+- 10% Synthesis: "How could you combine...", "Design a solution for..."
+
+═══════════════════════════════════════════════════════════════════
+ANTI-HALLUCINATION RULES (STRICT):
+═══════════════════════════════════════════════════════════════════
 1. Every concept MUST come from the SOURCE MATERIAL above
-2. Do NOT add facts, dates, or names not in the source
-3. Wrong answer options should be PLAUSIBLE but clearly incorrect based on source
-4. If a concept is not well-defined in source, mark it as "needs clarification"
-5. Examples should illustrate source concepts, not add new information
-6. Questions must be answerable from the source alone
+2. Do NOT add facts, dates, statistics, or names not in the source
+3. Examples should ILLUSTRATE source concepts, not add new information
+4. Wrong answers should be PLAUSIBLE based on misreading the source
+5. Questions must be answerable from the source alone
+6. If something is unclear in the source, say "Based on the source..."
 
-QUALITY REQUIREMENTS:
-- conceptNotes: 3-4+ sentences of SUBSTANCE from source
-- 30% of flashcards should have needsDiagram=true
-- Distribute evenly across all source topics
-- Vary question types (definition, application, comparison, cause-effect)
+═══════════════════════════════════════════════════════════════════
+QUALITY REQUIREMENTS (NON-NEGOTIABLE):
+═══════════════════════════════════════════════════════════════════
+- conceptNotes: MINIMUM 8 sentences, 4 paragraphs as specified above
+- examples: EXACTLY 3 per card (2 positive, 1 counterexample)
+- visualCue: REQUIRED for every card
+- memoryHook: REQUIRED for every card
+- explanation: MINIMUM 8 sentences covering all options
+- question: MUST test higher-order thinking (analysis/application/evaluation)
+- options: Each wrong option must represent a SPECIFIC type of mistake
+- 30% of cards MUST have needsDiagram=true
+- Distribute evenly across ALL topics in the source material
 
-Create exactly $dynamicCount grounded, high-quality flashcards.
+═══════════════════════════════════════════════════════════════════
+QUALITY > QUANTITY: 
+It is BETTER to return fewer exceptional cards than many mediocre ones.
+If you can only make $dynamicCount truly excellent cards, do that.
+═══════════════════════════════════════════════════════════════════
+
+Create exactly $dynamicCount exceptional, deep-learning flashcards now.
 ''';
 
       final response = await chat(

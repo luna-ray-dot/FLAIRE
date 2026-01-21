@@ -330,61 +330,206 @@ class AIValidation {
     return matchCount > 0 || correctWords.isEmpty;
   }
 
-  /// Rate the quality of a flashcard (0-100)
+  /// Rate the quality of a flashcard (0-100) - ENHANCED VERSION
+  ///
+  /// Stricter quality requirements based on pedagogical principles:
+  /// - Comprehensive conceptNotes (8+ sentences)
+  /// - Multiple structured examples
+  /// - Higher-order thinking questions
+  /// - Deep explanations for all options
+  /// - Memory hooks and visual cues
   static int rateFlashcardQuality(Map<String, dynamic> card) {
     int score = 0;
 
-    // Concept name quality (10 points)
+    // Concept name quality (5 points)
     final concept = card['concept'] as String? ?? '';
-    if (concept.length >= 3 && concept.length <= 100) score += 10;
+    if (concept.length >= 3 && concept.length <= 100) score += 5;
 
-    // ConceptNotes quality (25 points)
+    // ConceptNotes quality (30 points) - ENHANCED: Require 8+ sentences
     final notes = card['conceptNotes'] as String? ?? '';
-    if (notes.length >= 100) score += 15;
-    if (notes.length >= 200) score += 10;
-    if (notes.contains('.') && notes.split('.').length >= 3) {
-      score += 5; // Multiple sentences
+    final notesSentences =
+        notes.split(RegExp(r'[.!?]')).where((s) => s.trim().isNotEmpty).length;
+    if (notes.length >= 200) score += 5; // Basic length
+    if (notes.length >= 400) score += 5; // Good length
+    if (notes.length >= 600) score += 5; // Great length
+    if (notesSentences >= 4) score += 5; // Multi-paragraph
+    if (notesSentences >= 8) score += 5; // Comprehensive (REQUIRED)
+    if (notes.toLowerCase().contains('important') ||
+        notes.toLowerCase().contains('key') ||
+        notes.toLowerCase().contains('crucial')) score += 3;
+    if (notes.toLowerCase().contains('mistake') ||
+        notes.toLowerCase().contains('avoid') ||
+        notes.toLowerCase().contains('common error')) score += 2;
+
+    // Examples quality (15 points) - ENHANCED: Require 3 structured examples
+    final examples = card['examples'];
+    if (examples != null && examples is List) {
+      if (examples.length >= 2) score += 5; // Multiple examples
+      if (examples.length >= 3) score += 5; // Full set (2 positive + 1 counter)
+      // Check for counterexample
+      final hasCounterExample = examples.any((e) =>
+          e is Map &&
+          (e.containsKey('counterExample') || e.containsKey('problem')));
+      if (hasCounterExample) score += 5; // Has counterexample
+    } else {
+      // Legacy single example field
+      final example = card['example'] as String? ?? '';
+      if (example.length >= 50) score += 5;
+      if (example.length >= 100) score += 5;
     }
 
-    // Example quality (15 points)
-    final example = card['example'] as String? ?? '';
-    if (example.length >= 50) score += 10;
-    if (example.length >= 100) score += 5;
+    // Visual Cue quality (5 points) - NEW FIELD
+    final visualCue = card['visualCue'] as String? ?? '';
+    if (visualCue.length >= 30) score += 3;
+    if (visualCue.length >= 60) score += 2;
 
-    // Question quality (15 points)
+    // Memory Hook quality (5 points) - NEW FIELD
+    final memoryHook = card['memoryHook'] as String? ?? '';
+    if (memoryHook.isNotEmpty) score += 3;
+    if (memoryHook.length >= 20) score += 2;
+
+    // Question quality (15 points) - ENHANCED: Higher-order thinking required
     final question = card['question'] as String? ?? '';
-    if (question.endsWith('?')) score += 5;
-    if (question.length >= 20) score += 5;
-    if (!question.toLowerCase().contains('what is')) {
-      score += 5; // Not too simple
+    if (question.endsWith('?')) score += 2;
+    if (question.length >= 30) score += 3; // More detailed question
+    // Check for higher-order thinking (STRICT)
+    final questionLower = question.toLowerCase();
+    if (questionLower.startsWith('what is') ||
+        questionLower.startsWith('define') ||
+        questionLower.startsWith('name the')) {
+      // Penalty for recall-level questions
+      score -= 5;
+    }
+    if (questionLower.contains('why') ||
+        questionLower.contains('how would') ||
+        questionLower.contains('what would happen') ||
+        questionLower.contains('which approach') ||
+        questionLower.contains('compare') ||
+        questionLower.contains('analyze') ||
+        questionLower.contains('evaluate')) {
+      score += 10; // Higher-order thinking bonus
     }
 
-    // Options quality (20 points)
+    // Options quality (10 points)
     final options = card['options'] as List? ?? [];
-    if (options.length == 4) score += 5;
+    if (options.length == 4) score += 3;
     final avgOptionLength = options.isEmpty
         ? 0
         : options.map((o) => o.toString().length).reduce((a, b) => a + b) /
             options.length;
-    if (avgOptionLength >= 10) score += 5;
-    if (avgOptionLength >= 20) score += 5;
+    if (avgOptionLength >= 15) score += 3; // Substantive options
+    if (avgOptionLength >= 25) score += 2; // Detailed options
     // Options should be similar length (not obvious)
     if (options.isNotEmpty) {
       final lengths = options.map((o) => o.toString().length).toList();
       final variance = _calculateVariance(lengths);
-      if (variance < 100) score += 5; // Similar lengths
+      if (variance < 100) score += 2; // Similar lengths
     }
 
-    // Explanation quality (15 points)
+    // Explanation quality (15 points) - ENHANCED: Must explain all options
     final explanation = card['explanation'] as String? ?? '';
-    if (explanation.length >= 50) score += 5;
-    if (explanation.length >= 100) score += 5;
-    if (explanation.toLowerCase().contains('because') ||
-        explanation.toLowerCase().contains('therefore')) {
-      score += 5;
+    final explSentences = explanation
+        .split(RegExp(r'[.!?]'))
+        .where((s) => s.trim().isNotEmpty)
+        .length;
+    if (explanation.length >= 100) score += 2;
+    if (explanation.length >= 200) score += 3;
+    if (explanation.length >= 300) score += 3; // Comprehensive
+    if (explSentences >= 6) score += 3; // Multi-part explanation
+    // Check for explanation of wrong answers (IMPORTANT)
+    final explLower = explanation.toLowerCase();
+    if (explLower.contains('wrong') ||
+        explLower.contains('incorrect') ||
+        explLower.contains('option a') ||
+        explLower.contains('option c')) {
+      score += 2; // Explains why others are wrong
+    }
+    if (explLower.contains('remember') ||
+        explLower.contains('tip') ||
+        explLower.contains('takeaway')) {
+      score += 2; // Has learning aids
     }
 
-    return score;
+    return score.clamp(0, 100);
+  }
+
+  /// Enhanced quality validation with detailed feedback
+  static Map<String, dynamic> validateFlashcardQualityDetailed(
+      Map<String, dynamic> card) {
+    final issues = <String>[];
+    final suggestions = <String>[];
+    int score = rateFlashcardQuality(card);
+
+    // Check conceptNotes depth
+    final notes = card['conceptNotes'] as String? ?? '';
+    final notesSentences =
+        notes.split(RegExp(r'[.!?]')).where((s) => s.trim().isNotEmpty).length;
+    if (notesSentences < 8) {
+      issues.add(
+          'conceptNotes too shallow (${notesSentences} sentences, need 8+)');
+      suggestions.add(
+          'Add more explanation covering: definition, importance, mechanism, and key insights');
+    }
+
+    // Check for examples
+    final examples = card['examples'];
+    if (examples == null || (examples is List && examples.length < 3)) {
+      issues.add(
+          'Missing structured examples (need 3: 2 positive + 1 counterexample)');
+      suggestions.add(
+          'Add scenarios showing real-world application and common mistakes');
+    }
+
+    // Check explanation depth
+    final explanation = card['explanation'] as String? ?? '';
+    final explSentences = explanation
+        .split(RegExp(r'[.!?]'))
+        .where((s) => s.trim().isNotEmpty)
+        .length;
+    if (explSentences < 6) {
+      issues.add('Explanation too brief (${explSentences} sentences, need 6+)');
+      suggestions.add(
+          'Explain why EACH wrong option is incorrect, add memory tip and takeaway');
+    }
+
+    // Check for memory hooks
+    if (!card.containsKey('memoryHook') ||
+        (card['memoryHook'] as String?)?.isEmpty == true) {
+      issues.add('Missing memory hook');
+      suggestions.add('Add a mnemonic, acronym, analogy, or memorable phrase');
+    }
+
+    // Check for visual cues
+    if (!card.containsKey('visualCue') ||
+        (card['visualCue'] as String?)?.isEmpty == true) {
+      issues.add('Missing visual cue');
+      suggestions
+          .add('Add a vivid mental image description to aid memory encoding');
+    }
+
+    // Check question quality
+    final question = card['question'] as String? ?? '';
+    final questionLower = question.toLowerCase();
+    if (questionLower.startsWith('what is') ||
+        questionLower.startsWith('define')) {
+      issues.add('Question is recall-level (tests memory, not understanding)');
+      suggestions.add(
+          'Rephrase as analysis/application question: "How would...", "Why...", "Compare..."');
+    }
+
+    return {
+      'score': score,
+      'issues': issues,
+      'suggestions': suggestions,
+      'passed': score >= 60,
+      'quality': score >= 80
+          ? 'excellent'
+          : score >= 60
+              ? 'good'
+              : score >= 40
+                  ? 'fair'
+                  : 'poor',
+    };
   }
 
   /// Calculate variance for a list of numbers

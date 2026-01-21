@@ -65,10 +65,14 @@ class Flashcard {
     this.concept,
     this.conceptNotes,
     this.example,
+    this.examples, // NEW: Array of structured examples
+    this.visualCue, // NEW: Mental image description for memory encoding
+    this.memoryHook, // NEW: Mnemonic, acronym, analogy for retention
     this.question,
     this.options,
     this.correctAnswer,
     this.explanation,
+    this.bloomsLevel, // NEW: application|analysis|evaluation|synthesis
     this.attempts = 0,
     this.correctAttempts = 0,
     this.lastResult,
@@ -138,11 +142,17 @@ class Flashcard {
       concept: data['concept'],
       conceptNotes: data['conceptNotes'],
       example: data['example'],
+      examples: data['examples'] != null
+          ? List<Map<String, dynamic>>.from(data['examples'])
+          : null,
+      visualCue: data['visualCue'],
+      memoryHook: data['memoryHook'],
       question: data['question'],
       options:
           data['options'] != null ? List<String>.from(data['options']) : null,
       correctAnswer: data['correctAnswer'],
       explanation: data['explanation'],
+      bloomsLevel: data['bloomsLevel'],
       attempts: data['attempts'] ?? 0,
       correctAttempts: data['correctAttempts'] ?? 0,
       lastResult: data['lastResult'],
@@ -220,11 +230,17 @@ class Flashcard {
       concept: data['concept'],
       conceptNotes: data['conceptNotes'],
       example: data['example'],
+      examples: data['examples'] != null
+          ? List<Map<String, dynamic>>.from(data['examples'])
+          : null,
+      visualCue: data['visualCue'],
+      memoryHook: data['memoryHook'],
       question: data['question'],
       options:
           data['options'] != null ? List<String>.from(data['options']) : null,
       correctAnswer: data['correctAnswer'],
       explanation: data['explanation'],
+      bloomsLevel: data['bloomsLevel'],
       attempts: data['attempts'] ?? 0,
       correctAttempts: data['correctAttempts'] ?? 0,
       lastResult: data['lastResult'],
@@ -284,12 +300,22 @@ class Flashcard {
   // PRIMARY FIELDS for concept-test flashcards (LEARN-THEN-TEST model)
   final String type; // 'concept_test' (default) or 'basic' (deprecated)
   final String? concept; // Concept name/title (shown on front header)
-  final String? conceptNotes; // Detailed study material (shown on front)
-  final String? example; // Practical example
-  final String? question; // Test question (shown on back)
+  final String?
+      conceptNotes; // Detailed study material (shown on front) - Should be 8+ sentences
+  final String?
+      example; // Practical example (legacy - use examples array instead)
+  final List<Map<String, dynamic>>?
+      examples; // NEW: Array of structured examples with scenario/application/outcome
+  final String? visualCue; // NEW: Mental image description for memory encoding
+  final String? memoryHook; // NEW: Mnemonic, acronym, analogy for retention
+  final String?
+      question; // Test question (shown on back) - Should test higher-order thinking
   final List<String>? options; // Multiple choice options (4 options)
   final int? correctAnswer; // Index of correct option (0-3)
-  final String? explanation; // Explanation of why the answer is correct
+  final String?
+      explanation; // Explanation of why the answer is correct - Should explain ALL options
+  final String?
+      bloomsLevel; // NEW: Bloom's taxonomy level (application|analysis|evaluation|synthesis)
   final int attempts; // Total answer attempts
   final int correctAttempts; // Number of correct attempts
   final bool? lastResult; // Last answer result (true=correct, false=incorrect)
@@ -400,10 +426,14 @@ class Flashcard {
       'concept': concept,
       'conceptNotes': conceptNotes,
       'example': example,
+      'examples': examples,
+      'visualCue': visualCue,
+      'memoryHook': memoryHook,
       'question': question,
       'options': options,
       'correctAnswer': correctAnswer,
       'explanation': explanation,
+      'bloomsLevel': bloomsLevel,
       'attempts': attempts,
       'correctAttempts': correctAttempts,
       'lastResult': lastResult,
@@ -461,10 +491,14 @@ class Flashcard {
     String? concept,
     String? conceptNotes,
     String? example,
+    List<Map<String, dynamic>>? examples,
+    String? visualCue,
+    String? memoryHook,
     String? question,
     List<String>? options,
     int? correctAnswer,
     String? explanation,
+    String? bloomsLevel,
     int? attempts,
     int? correctAttempts,
     bool? lastResult,
@@ -519,10 +553,14 @@ class Flashcard {
       concept: concept ?? this.concept,
       conceptNotes: conceptNotes ?? this.conceptNotes,
       example: example ?? this.example,
+      examples: examples ?? this.examples,
+      visualCue: visualCue ?? this.visualCue,
+      memoryHook: memoryHook ?? this.memoryHook,
       question: question ?? this.question,
       options: options ?? this.options,
       correctAnswer: correctAnswer ?? this.correctAnswer,
       explanation: explanation ?? this.explanation,
+      bloomsLevel: bloomsLevel ?? this.bloomsLevel,
       attempts: attempts ?? this.attempts,
       correctAttempts: correctAttempts ?? this.correctAttempts,
       lastResult: lastResult ?? this.lastResult,

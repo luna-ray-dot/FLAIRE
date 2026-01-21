@@ -292,30 +292,47 @@ class _FlashcardPreviewScreenState extends State<FlashcardPreviewScreen> {
   }
 
   Widget _buildFlashcardView(Map<String, dynamic> card, int index) {
+    // Support both old (front/back) and new (concept/conceptNotes) formats
+    final concept =
+        card['concept']?.toString() ?? card['topic']?.toString() ?? '';
+    final conceptNotes = card['conceptNotes']?.toString() ??
+        card['front']?.toString() ??
+        'No content';
+    final question = card['question']?.toString() ?? '';
+    final options = card['options'] as List? ?? [];
+    final correctAnswer = card['correctAnswer'] as int? ?? 0;
+    final explanation = card['explanation']?.toString() ??
+        card['back']?.toString() ??
+        'No answer';
+    final visualCue = card['visualCue']?.toString();
+    final memoryHook = card['memoryHook']?.toString();
+    final bloomsLevel = card['bloomsLevel']?.toString();
+    final examples = card['examples'] as List?;
+
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: AppTheme.spacingL),
       child: GlassCard(
         borderRadius: AppTheme.radiusL,
-        child: Padding(
+        child: SingleChildScrollView(
           padding: const EdgeInsets.all(AppTheme.spacingXL),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // Topic tag
-              if (card['topic'] != null && card['topic'].toString().isNotEmpty)
+              // Concept header with topic tag
+              if (concept.isNotEmpty)
                 Container(
                   padding: const EdgeInsets.symmetric(
                     horizontal: AppTheme.spacingM,
                     vertical: AppTheme.spacingS,
                   ),
                   decoration: BoxDecoration(
-                    color: AppTheme.primaryColor.withValues(alpha: 0.1),
+                    gradient: AppTheme.primaryGradient,
                     borderRadius: BorderRadius.circular(AppTheme.radiusS),
                   ),
                   child: Text(
-                    card['topic'].toString(),
-                    style: ResponsiveTypography.caption1(context).copyWith(
-                      color: AppTheme.primaryColor,
+                    concept,
+                    style: ResponsiveTypography.title2(context).copyWith(
+                      color: Colors.white,
                       fontWeight: FontWeight.bold,
                     ),
                   ),
@@ -323,7 +340,7 @@ class _FlashcardPreviewScreenState extends State<FlashcardPreviewScreen> {
 
               const SizedBox(height: AppTheme.spacingL),
 
-              // Difficulty indicator
+              // Difficulty and Bloom's level indicators
               Row(
                 children: [
                   const Icon(
@@ -338,48 +355,316 @@ class _FlashcardPreviewScreenState extends State<FlashcardPreviewScreen> {
                       color: AppTheme.textSecondary,
                     ),
                   ),
+                  if (bloomsLevel != null) ...[
+                    const SizedBox(width: AppTheme.spacingL),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: AppTheme.spacingS,
+                        vertical: AppTheme.spacingXS,
+                      ),
+                      decoration: BoxDecoration(
+                        color: AppTheme.accentColor.withValues(alpha: 0.2),
+                        borderRadius: BorderRadius.circular(AppTheme.radiusS),
+                      ),
+                      child: Text(
+                        bloomsLevel.toUpperCase(),
+                        style: ResponsiveTypography.caption1(context).copyWith(
+                          color: AppTheme.accentColor,
+                          fontWeight: FontWeight.bold,
+                          fontSize: 10,
+                        ),
+                      ),
+                    ),
+                  ],
                 ],
-              ),
-
-              const SizedBox(height: AppTheme.spacingXL),
-
-              // Front (Question)
-              AppTheme.gradientText(
-                'Question:',
-                style: ResponsiveTypography.title2(context).copyWith(
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-              const SizedBox(height: AppTheme.spacingM),
-              Expanded(
-                flex: 2,
-                child: SingleChildScrollView(
-                  child: Text(
-                    card['front']?.toString() ?? 'No question',
-                    style: ResponsiveTypography.body1(context),
-                  ),
-                ),
               ),
 
               const Divider(height: AppTheme.spacingXL * 2),
 
-              // Back (Answer)
+              // CONCEPT NOTES (Study Material - Front of card)
               AppTheme.gradientText(
-                'Answer:',
+                '📚 Study Material:',
                 style: ResponsiveTypography.title2(context).copyWith(
                   fontWeight: FontWeight.bold,
                 ),
               ),
               const SizedBox(height: AppTheme.spacingM),
-              Expanded(
-                flex: 2,
-                child: SingleChildScrollView(
-                  child: Text(
-                    card['back']?.toString() ?? 'No answer',
-                    style: ResponsiveTypography.body1(context),
-                  ),
+              Text(
+                conceptNotes,
+                style: ResponsiveTypography.body1(context).copyWith(
+                  height: 1.6,
                 ),
               ),
+
+              // VISUAL CUE (if available)
+              if (visualCue != null && visualCue.isNotEmpty) ...[
+                const SizedBox(height: AppTheme.spacingL),
+                Container(
+                  padding: const EdgeInsets.all(AppTheme.spacingM),
+                  decoration: BoxDecoration(
+                    color: Colors.blue.withValues(alpha: 0.1),
+                    borderRadius: BorderRadius.circular(AppTheme.radiusM),
+                    border:
+                        Border.all(color: Colors.blue.withValues(alpha: 0.3)),
+                  ),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Icon(Icons.visibility,
+                          color: Colors.blue, size: 20),
+                      const SizedBox(width: AppTheme.spacingS),
+                      Expanded(
+                        child: Text(
+                          '💡 Visualize: $visualCue',
+                          style: ResponsiveTypography.body2(context).copyWith(
+                            color: Colors.blue.shade700,
+                            fontStyle: FontStyle.italic,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+
+              // MEMORY HOOK (if available)
+              if (memoryHook != null && memoryHook.isNotEmpty) ...[
+                const SizedBox(height: AppTheme.spacingM),
+                Container(
+                  padding: const EdgeInsets.all(AppTheme.spacingM),
+                  decoration: BoxDecoration(
+                    color: Colors.orange.withValues(alpha: 0.1),
+                    borderRadius: BorderRadius.circular(AppTheme.radiusM),
+                    border:
+                        Border.all(color: Colors.orange.withValues(alpha: 0.3)),
+                  ),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Icon(Icons.lightbulb,
+                          color: Colors.orange, size: 20),
+                      const SizedBox(width: AppTheme.spacingS),
+                      Expanded(
+                        child: Text(
+                          '🧠 Remember: $memoryHook',
+                          style: ResponsiveTypography.body2(context).copyWith(
+                            color: Colors.orange.shade700,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+
+              // EXAMPLES (if available)
+              if (examples != null && examples.isNotEmpty) ...[
+                const SizedBox(height: AppTheme.spacingL),
+                AppTheme.gradientText(
+                  '📝 Examples:',
+                  style: ResponsiveTypography.body1(context).copyWith(
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                const SizedBox(height: AppTheme.spacingS),
+                ...examples.asMap().entries.map((entry) {
+                  final idx = entry.key;
+                  final example = entry.value as Map<String, dynamic>;
+                  final isCounterExample =
+                      example.containsKey('counterExample') ||
+                          example.containsKey('problem');
+                  return Container(
+                    margin: const EdgeInsets.only(bottom: AppTheme.spacingS),
+                    padding: const EdgeInsets.all(AppTheme.spacingM),
+                    decoration: BoxDecoration(
+                      color: isCounterExample
+                          ? Colors.red.withValues(alpha: 0.1)
+                          : Colors.green.withValues(alpha: 0.1),
+                      borderRadius: BorderRadius.circular(AppTheme.radiusS),
+                      border: Border.all(
+                        color: isCounterExample
+                            ? Colors.red.withValues(alpha: 0.3)
+                            : Colors.green.withValues(alpha: 0.3),
+                      ),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          isCounterExample
+                              ? '❌ Common Mistake:'
+                              : '✅ Example ${idx + 1}:',
+                          style:
+                              ResponsiveTypography.caption1(context).copyWith(
+                            fontWeight: FontWeight.bold,
+                            color: isCounterExample
+                                ? Colors.red
+                                : Colors.green.shade700,
+                          ),
+                        ),
+                        const SizedBox(height: AppTheme.spacingXS),
+                        Text(
+                          example['scenario']?.toString() ??
+                              example['counterExample']?.toString() ??
+                              '',
+                          style: ResponsiveTypography.body2(context),
+                        ),
+                        if (example['application'] != null ||
+                            example['problem'] != null)
+                          Padding(
+                            padding:
+                                const EdgeInsets.only(top: AppTheme.spacingXS),
+                            child: Text(
+                              example['application']?.toString() ??
+                                  example['problem']?.toString() ??
+                                  '',
+                              style: ResponsiveTypography.caption1(context)
+                                  .copyWith(
+                                color: AppTheme.textSecondary,
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  );
+                }),
+              ],
+
+              const Divider(height: AppTheme.spacingXL * 2),
+
+              // QUESTION (Test - Back of card)
+              if (question.isNotEmpty) ...[
+                AppTheme.gradientText(
+                  '❓ Test Question:',
+                  style: ResponsiveTypography.title2(context).copyWith(
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                const SizedBox(height: AppTheme.spacingM),
+                Text(
+                  question,
+                  style: ResponsiveTypography.body1(context).copyWith(
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+
+                // Options
+                if (options.isNotEmpty) ...[
+                  const SizedBox(height: AppTheme.spacingL),
+                  ...options.asMap().entries.map((entry) {
+                    final optIdx = entry.key;
+                    final option = entry.value.toString();
+                    final isCorrect = optIdx == correctAnswer;
+                    return Container(
+                      margin: const EdgeInsets.only(bottom: AppTheme.spacingS),
+                      padding: const EdgeInsets.all(AppTheme.spacingM),
+                      decoration: BoxDecoration(
+                        color: isCorrect
+                            ? Colors.green.withValues(alpha: 0.2)
+                            : Colors.grey.withValues(alpha: 0.1),
+                        borderRadius: BorderRadius.circular(AppTheme.radiusS),
+                        border: Border.all(
+                          color:
+                              isCorrect ? Colors.green : Colors.grey.shade300,
+                          width: isCorrect ? 2 : 1,
+                        ),
+                      ),
+                      child: Row(
+                        children: [
+                          Container(
+                            width: 24,
+                            height: 24,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: isCorrect
+                                  ? Colors.green
+                                  : Colors.grey.shade400,
+                            ),
+                            child: Center(
+                              child: Text(
+                                String.fromCharCode(65 + optIdx), // A, B, C, D
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 12,
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: AppTheme.spacingM),
+                          Expanded(
+                            child: Text(
+                              option,
+                              style:
+                                  ResponsiveTypography.body2(context).copyWith(
+                                fontWeight: isCorrect
+                                    ? FontWeight.bold
+                                    : FontWeight.normal,
+                                color: isCorrect ? Colors.green.shade700 : null,
+                              ),
+                            ),
+                          ),
+                          if (isCorrect)
+                            const Icon(Icons.check_circle,
+                                color: Colors.green, size: 20),
+                        ],
+                      ),
+                    );
+                  }),
+                ],
+              ] else ...[
+                // Fallback to old format
+                AppTheme.gradientText(
+                  'Answer:',
+                  style: ResponsiveTypography.title2(context).copyWith(
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                const SizedBox(height: AppTheme.spacingM),
+                Text(
+                  explanation,
+                  style: ResponsiveTypography.body1(context),
+                ),
+              ],
+
+              // EXPLANATION
+              if (explanation.isNotEmpty && question.isNotEmpty) ...[
+                const SizedBox(height: AppTheme.spacingL),
+                Container(
+                  padding: const EdgeInsets.all(AppTheme.spacingM),
+                  decoration: BoxDecoration(
+                    color: AppTheme.primaryColor.withValues(alpha: 0.1),
+                    borderRadius: BorderRadius.circular(AppTheme.radiusM),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          const Icon(Icons.info_outline,
+                              color: AppTheme.primaryColor, size: 20),
+                          const SizedBox(width: AppTheme.spacingS),
+                          Text(
+                            'Explanation:',
+                            style: ResponsiveTypography.body1(context).copyWith(
+                              fontWeight: FontWeight.bold,
+                              color: AppTheme.primaryColor,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: AppTheme.spacingS),
+                      Text(
+                        explanation,
+                        style: ResponsiveTypography.body2(context).copyWith(
+                          height: 1.5,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
             ],
           ),
         ),
@@ -395,6 +680,16 @@ class _FlashcardPreviewScreenState extends State<FlashcardPreviewScreen> {
         final card = _cards[index];
         final isSelected = _selectedCards.contains(index);
 
+        // Support both formats
+        final concept = card['concept']?.toString() ??
+            card['topic']?.toString() ??
+            'Untitled';
+        final conceptNotes = card['conceptNotes']?.toString() ??
+            card['front']?.toString() ??
+            'No content';
+        final question = card['question']?.toString() ?? '';
+        final bloomsLevel = card['bloomsLevel']?.toString();
+
         return GlassCard(
           margin: const EdgeInsets.only(bottom: AppTheme.spacingM),
           borderRadius: AppTheme.radiusM,
@@ -409,33 +704,62 @@ class _FlashcardPreviewScreenState extends State<FlashcardPreviewScreen> {
                 }
               });
             },
-            title: Text(
-              card['front']?.toString() ?? 'No question',
-              style: ResponsiveTypography.body1(context),
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
+            title: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    concept,
+                    style: ResponsiveTypography.body1(context).copyWith(
+                      fontWeight: FontWeight.bold,
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+                if (bloomsLevel != null)
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppTheme.spacingS,
+                      vertical: 2,
+                    ),
+                    decoration: BoxDecoration(
+                      color: AppTheme.accentColor.withValues(alpha: 0.2),
+                      borderRadius: BorderRadius.circular(4),
+                    ),
+                    child: Text(
+                      bloomsLevel.toUpperCase(),
+                      style: ResponsiveTypography.caption1(context).copyWith(
+                        color: AppTheme.accentColor,
+                        fontWeight: FontWeight.bold,
+                        fontSize: 9,
+                      ),
+                    ),
+                  ),
+              ],
             ),
             subtitle: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 const SizedBox(height: AppTheme.spacingS),
                 Text(
-                  card['back']?.toString() ?? 'No answer',
+                  conceptNotes,
                   style: ResponsiveTypography.caption1(context).copyWith(
                     color: AppTheme.textSecondary,
                   ),
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                 ),
-                if (card['topic'] != null)
+                if (question.isNotEmpty)
                   Padding(
                     padding: const EdgeInsets.only(top: AppTheme.spacingS),
                     child: Text(
-                      '📚 ${card['topic']}',
+                      '❓ $question',
                       style: ResponsiveTypography.caption1(context).copyWith(
                         color: AppTheme.primaryColor,
-                        fontWeight: FontWeight.bold,
+                        fontWeight: FontWeight.w500,
                       ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                     ),
                   ),
               ],
@@ -712,7 +1036,8 @@ class _FlashcardPreviewScreenState extends State<FlashcardPreviewScreen> {
       print('📚 Subject ID: ${widget.subjectId}');
 
       // Step 1: Create a course document FIRST
-      final courseId = FirebaseFirestore.instance.collection('courses').doc().id;
+      final courseId =
+          FirebaseFirestore.instance.collection('courses').doc().id;
       print('✅ Course ID generated: $courseId');
 
       // Get subject name for course title
@@ -726,7 +1051,8 @@ class _FlashcardPreviewScreenState extends State<FlashcardPreviewScreen> {
         'id': courseId,
         'userId': widget.userId,
         'title': 'Course from ${widget.documentName}',
-        'description': 'Auto-generated course from document: ${widget.documentName}',
+        'description':
+            'Auto-generated course from document: ${widget.documentName}',
         'documentName': widget.documentName,
         'subjectName': subjectName,
         'createdAt': FieldValue.serverTimestamp(),
@@ -764,7 +1090,8 @@ class _FlashcardPreviewScreenState extends State<FlashcardPreviewScreen> {
           'back': cardData['back'],
           'topic': cardData['topic'] ?? 'General',
           'difficulty': cardData['difficulty'] ?? 3,
-          'nextReviewDate': DateTime.now().add(const Duration(days: 1)), // First review in 1 day
+          'nextReviewDate': DateTime.now()
+              .add(const Duration(days: 1)), // First review in 1 day
           'reviewCount': 0,
           'easeFactor': 2.5,
           'lastRating': 'good',
