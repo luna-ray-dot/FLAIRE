@@ -1011,46 +1011,9 @@ class _StudyScreenState extends State<StudyScreen> {
       return;
     }
 
-    // Check if course has chapters
-    final documentProvider = Provider.of<DocumentProvider>(context, listen: false);
-    final course = documentProvider.courses.firstWhere((c) => c.id == courseId,
-        orElse: () => documentProvider.courses.first);
-
-    if (course.chapters.isEmpty) {
-      if (!mounted) return;
-      showDialog(
-        context: context,
-        builder: (ctx) => AlertDialog(
-          title: Row(
-            children: [
-              Icon(Icons.info_outline, color: AppTheme.warningColor),
-              SizedBox(width: 8),
-              Text('No Content Yet'),
-            ],
-          ),
-          content: Text(
-            'This course doesn\'t have any chapters or content yet.\n\n'
-            'Upload a document to automatically generate study materials, '
-            'including chapters and flashcards.',
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(ctx).pop(),
-              child: Text('OK'),
-            ),
-            ElevatedButton(
-              onPressed: () {
-                Navigator.of(ctx).pop();
-                // Navigate to document upload
-                Navigator.of(context).pushNamed('/documents');
-              },
-              child: Text('Upload Document'),
-            ),
-          ],
-        ),
-      );
-      return;
-    }
+    // Note: We check for flashcards in Firestore directly, not chapters.
+    // Chapters are optional course metadata, but flashcards are what matter for studying.
+    // The flashcard check below will handle courses without generated content.
 
     // Check if course has flashcards before starting session.
     // IMPORTANT: Flashcards are stored in the top-level `flashcards` collection
