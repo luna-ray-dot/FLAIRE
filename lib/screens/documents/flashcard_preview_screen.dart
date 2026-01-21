@@ -7,6 +7,7 @@ import '../../config/responsive_typography.dart';
 import '../../models/flashcard.dart';
 import '../../l10n/app_localizations.dart';
 import '../marketplace/publish_screen.dart';
+import '../study/flashcard_session_screen.dart';
 
 /// Preview screen for generated flashcards from documents
 /// Allows users to review, edit, and confirm flashcards before saving
@@ -705,6 +706,50 @@ class _FlashcardPreviewScreenState extends State<FlashcardPreviewScreen> {
     setState(() => _isSaving = true);
 
     try {
+      print('🚀 Starting flashcard generation');
+      print('📄 Document: ${widget.documentName}');
+      print('👤 User ID: ${widget.userId}');
+      print('📚 Subject ID: ${widget.subjectId}');
+
+      // Step 1: Create a course document FIRST
+      final courseId = FirebaseFirestore.instance.collection('courses').doc().id;
+      print('✅ Course ID generated: $courseId');
+
+      // Get subject name for course title
+      final subjectDoc = await FirebaseFirestore.instance
+          .collection('subjects')
+          .doc(widget.subjectId)
+          .get();
+      final subjectName = subjectDoc.data()?['name'] ?? 'General';
+
+      final courseData = {
+        'id': courseId,
+        'userId': widget.userId,
+        'title': 'Course from ${widget.documentName}',
+        'description': 'Auto-generated course from document: ${widget.documentName}',
+        'documentName': widget.documentName,
+        'subjectName': subjectName,
+        'createdAt': FieldValue.serverTimestamp(),
+        'updatedAt': FieldValue.serverTimestamp(),
+        'flashcardCount': _cards.length,
+        'status': 'active',
+        'estimatedHours': 0,
+        'difficulty': 'beginner',
+        'chapters': [],
+        'learningObjectives': [],
+        'prerequisites': [],
+        'sourceFile': widget.documentId,
+      };
+
+      // Save course to Firestore
+      await FirebaseFirestore.instance
+          .collection('courses')
+          .doc(courseId)
+          .set(courseData);
+
+      print('✅ Course created: $courseId');
+
+      // Step 2: Save flashcards with courseId reference
       final batch = FirebaseFirestore.instance.batch();
 
       for (final cardData in _cards) {
@@ -714,15 +759,17 @@ class _FlashcardPreviewScreenState extends State<FlashcardPreviewScreen> {
           'userId': widget.userId,
           'subjectId': widget.subjectId,
           'documentId': widget.documentId,
+          'courseId': courseId, // ← Link to course
           'front': cardData['front'],
           'back': cardData['back'],
           'topic': cardData['topic'] ?? 'General',
           'difficulty': cardData['difficulty'] ?? 3,
-          'nextReviewDate': DateTime.now().add(const Duration(days: 1)),
+          'nextReviewDate': DateTime.now(), // Available for study immediately
           'reviewCount': 0,
           'easeFactor': 2.5,
           'lastRating': 'good',
           'createdAt': FieldValue.serverTimestamp(),
+          'status': 'active',
         });
       }
 
@@ -733,9 +780,12 @@ class _FlashcardPreviewScreenState extends State<FlashcardPreviewScreen> {
           .update({
         'generatedCardCount': FieldValue.increment(_cards.length),
         'processingStatus': 'completed',
+        'courseId': courseId, // Link document to course
       });
 
       await batch.commit();
+
+      print('✅ ${_cards.length} flashcards saved with courseId: $courseId');
 
       if (!mounted) return;
 
@@ -750,11 +800,14 @@ class _FlashcardPreviewScreenState extends State<FlashcardPreviewScreen> {
       // Show marketplace publishing suggestion
       await _showMarketplaceSuggestion();
 
-      // Navigate back with card count
+      print('🔄 Navigating to study session');
+
+      // Step 3: Navigate to study session
       if (mounted) {
-        Navigator.pop(context, _cards.length);
+        _navigateToStudySession(courseId, subjectName);
       }
     } catch (e) {
+      print('❌ Error generating flashcards: $e');
       if (!mounted) return;
 
       ScaffoldMessenger.of(context).showSnackBar(
@@ -768,6 +821,20 @@ class _FlashcardPreviewScreenState extends State<FlashcardPreviewScreen> {
         setState(() => _isSaving = false);
       }
     }
+  }
+
+  /// Navigate to study session with the created course
+  void _navigateToStudySession(String courseId, String subjectName) {
+    Navigator.of(context).pushReplacement(
+      MaterialPageRoute(
+        builder: (context) => FlashcardSessionScreen(
+          sessionId: courseId,
+          subjectId: courseId, // Use courseId for loading flashcards
+          subject: subjectName,
+          topic: 'All Topics',
+        ),
+      ),
+    );
   }
 
   /// Show dialog suggesting marketplace publishing

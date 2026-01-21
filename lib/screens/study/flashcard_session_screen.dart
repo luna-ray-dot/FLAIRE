@@ -199,12 +199,17 @@ class _FlashcardSessionScreenState extends State<FlashcardSessionScreen> {
       return;
     }
 
+    print('🔍 Loading flashcards for course: ${widget.subjectId}');
+
     // Use the correct subjectId (courseId) to load flashcards
     await studyProvider.loadFlashcardsForSession(
       userId: userId,
-      subjectId: widget.subjectId, // Use the actual subject/course ID
+      subjectId: widget.subjectId, // This is actually the courseId now
+      courseId: widget.subjectId, // Pass courseId explicitly for filtering
       topic: widget.topic,
     );
+
+    print('✅ Loaded ${studyProvider.currentFlashcards.length} flashcards');
   }
 
   @override
