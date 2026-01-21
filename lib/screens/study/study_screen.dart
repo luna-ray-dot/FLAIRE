@@ -1018,6 +1018,8 @@ class _StudyScreenState extends State<StudyScreen> {
     // Check if course has flashcards before starting session.
     // IMPORTANT: Flashcards are stored in the top-level `flashcards` collection
     // with `userId` + `subjectId` fields (see `FlashcardsProvider.getBaseQuery`).
+    Logger.debug(
+        '🔍 FLASHCARD CHECK: Querying flashcards for userId=$userId, courseId=$courseId');
     try {
       final flashcardsSnapshot = await FirebaseFirestore.instance
           .collection('flashcards')
@@ -1026,7 +1028,11 @@ class _StudyScreenState extends State<StudyScreen> {
           .limit(1)
           .get();
 
+      Logger.debug(
+          '🔍 FLASHCARD QUERY RESULT: Found ${flashcardsSnapshot.docs.length} flashcards');
+
       if (flashcardsSnapshot.docs.isEmpty) {
+        Logger.debug('⚠️ NO FLASHCARDS FOUND - Showing dialog');
         if (!mounted) return;
 
         // Show helpful dialog
@@ -1065,16 +1071,22 @@ class _StudyScreenState extends State<StudyScreen> {
         );
         return;
       }
+
+      Logger.debug('✅ FLASHCARDS EXIST - Starting study session...');
     } catch (e) {
-      Logger.error('Error checking flashcards: $e');
+      Logger.error('❌ Error checking flashcards: $e');
       // Continue anyway - let the session screen handle empty state
     }
 
+    Logger.debug('🎯 Calling studyProvider.startStudySession...');
     final result = await studyProvider.startStudySession(
       userId: userId,
       subjectId: courseId,
       type: 'flashcards',
     );
+
+    Logger.debug(
+        '📊 Study session result: success=${result.isSuccess}, hasData=${result.data != null}');
 
     if (result.isSuccess && result.data != null && mounted) {
       // Safely extract sessionId from result data (Map<String, dynamic>)
@@ -1082,6 +1094,9 @@ class _StudyScreenState extends State<StudyScreen> {
       final sessionId = data['id']?.toString() ??
           data['sessionId']?.toString() ??
           'session_${DateTime.now().millisecondsSinceEpoch}';
+
+      Logger.debug(
+          '🚀 Navigating to flashcard session: sessionId=$sessionId, courseId=$courseId');
 
       AppRouter.pushNamed(
         context,
@@ -1093,7 +1108,10 @@ class _StudyScreenState extends State<StudyScreen> {
           'topic': 'General Review',
         },
       );
+
+      Logger.debug('✅ Navigation completed');
     } else if (mounted) {
+      Logger.error('❌ Study session failed: ${result.errorMessage}');
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(result.errorMessage ??
