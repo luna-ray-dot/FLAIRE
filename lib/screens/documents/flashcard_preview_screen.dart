@@ -764,7 +764,7 @@ class _FlashcardPreviewScreenState extends State<FlashcardPreviewScreen> {
           'back': cardData['back'],
           'topic': cardData['topic'] ?? 'General',
           'difficulty': cardData['difficulty'] ?? 3,
-          'nextReviewDate': DateTime.now(), // Available for study immediately
+          'nextReviewDate': DateTime.now().add(const Duration(days: 1)), // First review in 1 day
           'reviewCount': 0,
           'easeFactor': 2.5,
           'lastRating': 'good',
@@ -825,7 +825,8 @@ class _FlashcardPreviewScreenState extends State<FlashcardPreviewScreen> {
 
   /// Navigate to study session with the created course
   void _navigateToStudySession(String courseId, String subjectName) {
-    Navigator.of(context).pushReplacement(
+    // Use push instead of pushReplacement to allow users to return to preview
+    Navigator.of(context).push(
       MaterialPageRoute(
         builder: (context) => FlashcardSessionScreen(
           sessionId: courseId,
