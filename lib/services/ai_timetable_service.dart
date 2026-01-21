@@ -1173,11 +1173,9 @@ class AITimetableService {
       int savedFlashcardCount = 0;
 
       for (final flashcard in flashcards) {
-        final flashcardRef = _firestore
-            .collection('flashcards')
-            .doc(userId)
-            .collection('cards')
-            .doc();
+        // 🔥 FIX: Save to TOP-LEVEL collection: /flashcards/{cardId}
+        // with userId field for querying (matches study_screen.dart expectations)
+        final flashcardRef = _firestore.collection('flashcards').doc();
 
         batch.set(flashcardRef, {
           // Core flashcard data (LEARN-THEN-TEST format)

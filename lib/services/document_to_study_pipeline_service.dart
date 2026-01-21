@@ -1559,12 +1559,9 @@ class DocumentToStudyPipelineService {
 
       for (int i = 0; i < flashcardsData.length; i++) {
         final cardData = flashcardsData[i];
-        // 🔥 FIX: Save to user-nested collection: /flashcards/{userId}/cards/{cardId}
-        final cardRef = _firestore
-            .collection('flashcards')
-            .doc(userId)
-            .collection('cards')
-            .doc();
+        // 🔥 FIX: Save to TOP-LEVEL collection: /flashcards/{cardId}
+        // with userId field for querying (matches study_screen.dart expectations)
+        final cardRef = _firestore.collection('flashcards').doc();
 
         // 🧠 Use intelligent analysis to determine if this card should have a diagram
         final cardAnalysis = diagramAnalysis[i];
