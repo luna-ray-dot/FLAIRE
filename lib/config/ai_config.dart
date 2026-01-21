@@ -67,9 +67,9 @@ class AIConfig {
   // - Best for complex educational content generation
   // - Primary: Vertex AI (enterprise), Fallback: Direct API
   static const String claudeModel =
-      'claude-sonnet-4-20250514'; // Claude Sonnet 4 (May 2025 release)
+      'claude-3-haiku-20240307'; // Claude 3 Haiku (fast & cost-effective)
   static const String claudeVertexModel =
-      'claude-sonnet-4@20250514'; // Vertex AI model name
+      'claude-3-haiku@20240307'; // Vertex AI model name
 
   // Vertex AI endpoint URL
   static String get claudeVertexUrl =>
