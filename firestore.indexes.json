@@ -1,6 +1,20 @@
 {
   "indexes": [
     {
+      "collectionGroup": "flashcards",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "userId",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "courseId",
+          "order": "ASCENDING"
+        }
+      ]
+    },
+    {
       "collectionGroup": "daily_queue_sessions",
       "queryScope": "COLLECTION",
       "fields": [
