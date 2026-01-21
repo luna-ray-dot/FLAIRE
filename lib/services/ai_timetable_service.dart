@@ -1133,18 +1133,35 @@ class AITimetableService {
       final dynamicCount = (wordCount / 20).ceil();
       final flashcardCount = dynamicCount.clamp(10, 50);
 
-      // ⚡ Generate flashcards ALGORITHMICALLY for instant generation
-      // This replaces Claude AI calls for massive speed improvement
-      Logger.info(
-          '⚡ Generating $flashcardCount flashcards ALGORITHMICALLY for lesson: $topic ($wordCount words)...');
+      // 🧠 Generate flashcards using Claude AI for HIGH QUALITY
+      List<Map<String, dynamic>> flashcards;
 
-      final flashcardGenerator = AlgorithmicFlashcardGenerator();
-      final flashcards = flashcardGenerator.generateFlashcardsFromContent(
-        content: lessonContent,
-        title: topic,
-        count: flashcardCount,
-        difficulty: difficulty,
-      );
+      try {
+        Logger.info(
+            '🧠 Generating $flashcardCount flashcards with CLAUDE AI for lesson: $topic ($wordCount words)...');
+
+        flashcards = await _claudeService.generateFlashcardsFromContent(
+          content: lessonContent,
+          title: topic,
+          count: flashcardCount,
+          difficulty: difficulty,
+        );
+
+        Logger.info(
+            '✅ AI generated ${flashcards.length} high-quality flashcards');
+      } catch (e) {
+        // Fallback to algorithmic if AI fails
+        Logger.warning(
+            '⚠️ AI generation failed, falling back to algorithmic: $e');
+
+        final flashcardGenerator = AlgorithmicFlashcardGenerator();
+        flashcards = flashcardGenerator.generateFlashcardsFromContent(
+          content: lessonContent,
+          title: topic,
+          count: flashcardCount,
+          difficulty: difficulty,
+        );
+      }
 
       if (flashcards.isEmpty) {
         Logger.warning('No flashcards generated for lesson: $topic');

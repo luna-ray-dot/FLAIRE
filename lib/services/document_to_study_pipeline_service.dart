@@ -1422,17 +1422,47 @@ class DocumentToStudyPipelineService {
         );
       }
 
-      // ⚡ Generate flashcards ALGORITHMICALLY for instant generation
-      // Replaces Claude AI for massive speed improvement in Stage 5
-      print(
-          '   ⚡ Generating $_flashcardsPerLesson flashcards ALGORITHMICALLY...');
+      // 🧠 Generate flashcards using Claude AI for HIGH QUALITY
+      // This produces comprehensive concept-test flashcards with deep understanding
+      List<Map<String, dynamic>> flashcardsData;
 
-      final flashcardGenerator = AlgorithmicFlashcardGenerator();
-      final flashcardsData = flashcardGenerator.generateFlashcardsFromContent(
-        content: content,
-        title: lesson['topic'] ?? 'Lesson',
-        count: _flashcardsPerLesson, // Configurable flashcards per lesson
-      );
+      if (EnvironmentConfig.claudeApiKey.isNotEmpty) {
+        print(
+            '   🧠 Generating $_flashcardsPerLesson flashcards with CLAUDE AI...');
+        print(
+            '   📚 Using enhanced prompt for deep conceptual understanding...');
+
+        try {
+          final claudeService = ClaudeService();
+          flashcardsData = await claudeService.generateFlashcardsFromContent(
+            content: content,
+            title: lesson['topic'] ?? 'Lesson',
+            count: _flashcardsPerLesson,
+          );
+
+          print(
+              '   ✅ AI generated ${flashcardsData.length} high-quality flashcards');
+        } catch (e) {
+          print('   ⚠️ AI generation failed, falling back to algorithmic: $e');
+          // Fallback to algorithmic if AI fails
+          final flashcardGenerator = AlgorithmicFlashcardGenerator();
+          flashcardsData = flashcardGenerator.generateFlashcardsFromContent(
+            content: content,
+            title: lesson['topic'] ?? 'Lesson',
+            count: _flashcardsPerLesson,
+          );
+        }
+      } else {
+        // No API key - use algorithmic fallback
+        print(
+            '   ⚡ Generating $_flashcardsPerLesson flashcards ALGORITHMICALLY (no API key)...');
+        final flashcardGenerator = AlgorithmicFlashcardGenerator();
+        flashcardsData = flashcardGenerator.generateFlashcardsFromContent(
+          content: content,
+          title: lesson['topic'] ?? 'Lesson',
+          count: _flashcardsPerLesson,
+        );
+      }
 
       // ═══════════════════════════════════════════════════════════════════════
       // 🧠 INTELLIGENT DIAGRAM SELECTION (Enterprise-Grade AI Analysis)
