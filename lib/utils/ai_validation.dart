@@ -356,10 +356,14 @@ class AIValidation {
     if (notesSentences >= 8) score += 5; // Comprehensive (REQUIRED)
     if (notes.toLowerCase().contains('important') ||
         notes.toLowerCase().contains('key') ||
-        notes.toLowerCase().contains('crucial')) score += 3;
+        notes.toLowerCase().contains('crucial')) {
+      score += 3;
+    }
     if (notes.toLowerCase().contains('mistake') ||
         notes.toLowerCase().contains('avoid') ||
-        notes.toLowerCase().contains('common error')) score += 2;
+        notes.toLowerCase().contains('common error')) {
+      score += 2;
+    }
 
     // Examples quality (15 points) - ENHANCED: Require 3 structured examples
     final examples = card['examples'];
@@ -465,8 +469,8 @@ class AIValidation {
     final notesSentences =
         notes.split(RegExp(r'[.!?]')).where((s) => s.trim().isNotEmpty).length;
     if (notesSentences < 8) {
-      issues.add(
-          'conceptNotes too shallow (${notesSentences} sentences, need 8+)');
+      issues
+          .add('conceptNotes too shallow ($notesSentences sentences, need 8+)');
       suggestions.add(
           'Add more explanation covering: definition, importance, mechanism, and key insights');
     }
@@ -487,7 +491,7 @@ class AIValidation {
         .where((s) => s.trim().isNotEmpty)
         .length;
     if (explSentences < 6) {
-      issues.add('Explanation too brief (${explSentences} sentences, need 6+)');
+      issues.add('Explanation too brief ($explSentences sentences, need 6+)');
       suggestions.add(
           'Explain why EACH wrong option is incorrect, add memory tip and takeaway');
     }
