@@ -72,7 +72,7 @@ class _SubjectDetailScreenState extends State<SubjectDetailScreen> {
       final flashcardsSnapshot = await FirebaseFirestore.instance
           .collection('flashcards')
           .where('userId', isEqualTo: userId)
-          .where('subjectId', isEqualTo: widget.subject.id)
+          .where('courseId', isEqualTo: widget.subject.id)
           .get();
 
       int dueCount = 0;
@@ -1800,7 +1800,7 @@ class _SubjectDetailScreenState extends State<SubjectDetailScreen> {
         final flashcardsSnapshot = await FirebaseFirestore.instance
             .collection('flashcards')
             .where('userId', isEqualTo: authProvider.user!.id)
-            .where('subjectId', isEqualTo: widget.subject.id)
+            .where('courseId', isEqualTo: widget.subject.id)
             .get();
 
         final batch = FirebaseFirestore.instance.batch();
@@ -1864,7 +1864,7 @@ class _SubjectDetailScreenState extends State<SubjectDetailScreen> {
         final flashcardsSnapshot = await FirebaseFirestore.instance
             .collection('flashcards')
             .where('userId', isEqualTo: authProvider.user!.id)
-            .where('subjectId', isEqualTo: widget.subject.id)
+            .where('courseId', isEqualTo: widget.subject.id)
             .get();
 
         final batch = FirebaseFirestore.instance.batch();
