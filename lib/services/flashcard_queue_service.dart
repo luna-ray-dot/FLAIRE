@@ -1344,7 +1344,7 @@ class FlashcardQueueService {
       final flashcardsQuery = await _firestore
           .collection(_flashcardsCollection)
           .where('userId', isEqualTo: userId)
-          .where('subjectId', isEqualTo: courseId)
+          .where('courseId', isEqualTo: courseId)
           .where('lastResult', isEqualTo: false)
           .get();
 
@@ -1401,7 +1401,7 @@ class FlashcardQueueService {
       final flashcardsQuery = await _firestore
           .collection(_flashcardsCollection)
           .where('userId', isEqualTo: userId)
-          .where('subjectId', isEqualTo: courseId)
+          .where('courseId', isEqualTo: courseId)
           .where('nextReviewDate', isLessThanOrEqualTo: Timestamp.fromDate(now))
           .orderBy('nextReviewDate')
           .limit(10) // Max 10 due cards per course

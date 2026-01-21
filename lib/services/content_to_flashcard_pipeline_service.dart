@@ -537,7 +537,7 @@ class ContentToFlashcardPipelineService {
 
             await flashcardRef.set({
               'userId': userId,
-              'subjectId': courseId,
+              'courseId': courseId,
               'type':
                   'concept_test', // NEW: Changed from 'basic' to 'concept_test'
 
@@ -755,7 +755,7 @@ class ContentToFlashcardPipelineService {
         // Delete generated flashcards
         final flashcardsQuery = await _firestore
             .collection(_flashcardsCollection)
-            .where('subjectId', isEqualTo: courseId)
+            .where('courseId', isEqualTo: courseId)
             .get();
 
         final batch = _firestore.batch();

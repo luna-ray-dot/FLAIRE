@@ -531,7 +531,7 @@ class OfflineService {
       final snapshot = await _firestore
           .collection('flashcards')
           .where('userId', isEqualTo: userId)
-          .where('subjectId', isEqualTo: subjectId)
+          .where('courseId', isEqualTo: subjectId)
           .get();
 
       int count = 0;

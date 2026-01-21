@@ -325,7 +325,7 @@ class DailyFlashcardSchedulerService {
         final flashcardsQuery = await _firestore
             .collection(_flashcardsCollection)
             .where('userId', isEqualTo: userId)
-            .where('subjectId', isEqualTo: subjectId)
+            .where('courseId', isEqualTo: subjectId)
             .where('nextReviewDate',
                 isLessThanOrEqualTo: Timestamp.fromDate(dateEnd))
             .orderBy('nextReviewDate', descending: false)

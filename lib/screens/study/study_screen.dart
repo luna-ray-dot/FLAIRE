@@ -1015,21 +1015,40 @@ class _StudyScreenState extends State<StudyScreen> {
     // Chapters are optional course metadata, but flashcards are what matter for studying.
     // The flashcard check below will handle courses without generated content.
 
+    // Validate that courseId is not empty
+    if (courseId.isEmpty) {
+      Logger.error('⚠️ courseId is empty - cannot query flashcards');
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Invalid course ID - cannot load flashcards'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+      return;
+    }
+
     // Check if course has flashcards before starting session.
     // IMPORTANT: Flashcards are stored in the top-level `flashcards` collection
-    // with `userId` + `subjectId` fields (see `FlashcardsProvider.getBaseQuery`).
+    // with `userId` + `courseId` fields (see document_to_study_pipeline_service.dart).
     Logger.debug(
-        '🔍 FLASHCARD CHECK: Querying flashcards for userId=$userId, courseId=$courseId');
+        '🔍 FLASHCARD CHECK: Querying flashcards for userId=$userId, courseId=$courseId (using courseId field)');
+    Logger.debug('📊 Executing query: flashcards.where(userId == $userId AND courseId == $courseId)');
     try {
       final flashcardsSnapshot = await FirebaseFirestore.instance
           .collection('flashcards')
           .where('userId', isEqualTo: userId)
-          .where('subjectId', isEqualTo: courseId)
+          .where('courseId', isEqualTo: courseId)
           .limit(1)
           .get();
 
       Logger.debug(
-          '🔍 FLASHCARD QUERY RESULT: Found ${flashcardsSnapshot.docs.length} flashcards');
+          '✅ Query returned ${flashcardsSnapshot.docs.length} documents');
+      
+      if (flashcardsSnapshot.docs.isNotEmpty) {
+        Logger.debug('📄 Sample flashcard data: ${flashcardsSnapshot.docs.first.data()}');
+      }
 
       if (flashcardsSnapshot.docs.isEmpty) {
         Logger.debug('⚠️ NO FLASHCARDS FOUND - Showing dialog');
