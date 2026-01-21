@@ -1431,9 +1431,12 @@ class DocumentToStudyPipelineService {
             '   🧠 Generating $_flashcardsPerLesson flashcards with CLAUDE AI...');
         print(
             '   📚 Using enhanced prompt for deep conceptual understanding...');
+        print('   🔍 DEBUG: About to call ClaudeService...');
 
         try {
           final claudeService = ClaudeService();
+          print(
+              '   🔍 DEBUG: ClaudeService created, calling generateFlashcardsFromContent...');
           flashcardsData = await claudeService.generateFlashcardsFromContent(
             content: content,
             title: lesson['topic'] ?? 'Lesson',
@@ -1442,8 +1445,10 @@ class DocumentToStudyPipelineService {
 
           print(
               '   ✅ AI generated ${flashcardsData.length} high-quality flashcards');
-        } catch (e) {
-          print('   ⚠️ AI generation failed, falling back to algorithmic: $e');
+        } catch (e, stackTrace) {
+          print('   ❌ AI generation FAILED: $e');
+          print('   📍 Stack trace: $stackTrace');
+          print('   ⚠️ Falling back to algorithmic generation');
           // Fallback to algorithmic if AI fails
           final flashcardGenerator = AlgorithmicFlashcardGenerator();
           flashcardsData = flashcardGenerator.generateFlashcardsFromContent(
