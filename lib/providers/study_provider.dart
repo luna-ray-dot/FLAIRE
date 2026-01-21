@@ -50,6 +50,7 @@ class StudyProvider extends ChangeNotifier {
     required String subjectId,
     String? topic,
     String? sessionId,
+    String? courseId, // Add courseId parameter
     int limit = 50,
   }) async {
     _setLoading(true);
@@ -57,7 +58,7 @@ class StudyProvider extends ChangeNotifier {
 
     try {
       Logger.info(
-        'Loading flashcards for session - userId: $userId, subjectId: $subjectId, topic: $topic, sessionId: $sessionId, limit: $limit',
+        'Loading flashcards for session - userId: $userId, subjectId: $subjectId, topic: $topic, sessionId: $sessionId, courseId: $courseId, limit: $limit',
         'StudyProvider',
       );
 
@@ -65,11 +66,20 @@ class StudyProvider extends ChangeNotifier {
       // Query path: /flashcards/{flashcardId}
       Query query = FirebaseFirestore.instance
           .collection('flashcards')
-          .where('userId', isEqualTo: userId)
-          .where('subjectId', isEqualTo: subjectId);
+          .where('userId', isEqualTo: userId);
+
+      // Prioritize courseId for filtering if available
+      if (courseId != null && courseId.isNotEmpty) {
+        query = query.where('courseId', isEqualTo: courseId);
+        Logger.debug('🔍 Filtering by courseId: $courseId', 'StudyProvider');
+      } else {
+        // Fallback to subjectId filtering
+        query = query.where('subjectId', isEqualTo: subjectId);
+        Logger.debug('🔍 Filtering by subjectId: $subjectId', 'StudyProvider');
+      }
 
       // If topic specified, filter by topic
-      if (topic != null && topic.isNotEmpty) {
+      if (topic != null && topic.isNotEmpty && topic != 'All Topics') {
         query = query.where('topic', isEqualTo: topic);
         Logger.debug('Filtering by topic: $topic', 'StudyProvider');
       }

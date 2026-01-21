@@ -41,6 +41,7 @@ class Flashcard {
     required this.subjectId,
     required this.documentId,
     required this.deckId,
+    this.courseId, // Optional course link
     // DEPRECATED: Use concept/conceptNotes instead
     this.front = '',
     this.back = '',
@@ -103,6 +104,7 @@ class Flashcard {
       subjectId: data['subjectId'] ?? '',
       documentId: data['documentId'] ?? '',
       deckId: data['deckId'] ?? '',
+      courseId: data['courseId'], // Load courseId if available
       front: data['front'] ?? '',
       back: data['back'] ?? '',
       hint: data['hint'],
@@ -178,6 +180,7 @@ class Flashcard {
       subjectId: data['subjectId'] ?? '',
       documentId: data['documentId'] ?? '',
       deckId: data['deckId'] ?? '',
+      courseId: data['courseId'], // Load courseId if available
       front: data['front'] ?? '',
       back: data['back'] ?? '',
       hint: data['hint'],
@@ -255,6 +258,7 @@ class Flashcard {
   final String subjectId;
   final String documentId;
   final String deckId;
+  final String? courseId; // Link to course for course-scoped filtering
 
   // DEPRECATED: Use displayFront/displayBack getters or concept/conceptNotes
   final String front;
@@ -372,6 +376,7 @@ class Flashcard {
       'subjectId': subjectId,
       'documentId': documentId,
       'deckId': deckId,
+      'courseId': courseId, // Include courseId for course-scoped queries
       'front': front,
       'back': back,
       'hint': hint,
@@ -433,6 +438,7 @@ class Flashcard {
     String? subjectId,
     String? documentId,
     String? deckId,
+    String? courseId, // Add courseId parameter
     String? front,
     String? back,
     String? hint,
@@ -490,6 +496,7 @@ class Flashcard {
       subjectId: subjectId ?? this.subjectId,
       documentId: documentId ?? this.documentId,
       deckId: deckId ?? this.deckId,
+      courseId: courseId ?? this.courseId, // Include courseId in copy
       front: front ?? this.front,
       back: back ?? this.back,
       hint: hint ?? this.hint,
