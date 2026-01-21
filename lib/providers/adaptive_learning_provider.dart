@@ -159,7 +159,11 @@ class AdaptiveLearningProvider with ChangeNotifier {
       _setLoading(true);
       _clearError();
 
-      Logger.adaptive('Deleting course: $courseId');
+      Logger.adaptive('🗑️ Deleting course with full cascade: $courseId');
+
+      // CRITICAL: Call the service's comprehensive cascade delete
+      // This deletes ALL related data: flashcards, documents, sessions, progress, etc.
+      await _adaptiveLearningService.deleteCourse(courseId);
 
       // Remove from local list
       _courses.removeWhere((course) => course.id == courseId);
@@ -167,13 +171,12 @@ class AdaptiveLearningProvider with ChangeNotifier {
       // Remove from daily content
       _dailyContent.removeWhere((content) => content.subjectId == courseId);
 
-      // In a real implementation, this would delete from Firestore
-      // and clean up all related data
-
+      Logger.adaptive('✅ Course and all related data deleted: $courseId');
       notifyListeners();
     } catch (e) {
       _setError('Failed to delete course: $e');
-      Logger.error('Error deleting course: $e');
+      Logger.error('❌ Error deleting course: $e');
+      rethrow; // Propagate error so UI can show appropriate message
     } finally {
       _setLoading(false);
     }

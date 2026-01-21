@@ -163,9 +163,6 @@ class _DocumentUploadScreenState extends State<DocumentUploadScreen>
     }
   }
 
-  // Flag to prevent multiple default subject creations
-  bool _isCreatingDefaultSubject = false;
-
   Future<void> _loadSubjects() async {
     try {
       final documentProvider = context.read<DocumentProvider>();
@@ -187,83 +184,18 @@ class _DocumentUploadScreenState extends State<DocumentUploadScreen>
           }
         });
 
-        // Auto-create default subject if none exist (OUTSIDE setState)
-        // Only create if not already creating to prevent infinite loop
-        if (_availableSubjects.isEmpty && !_isCreatingDefaultSubject) {
-          await _createDefaultSubject();
-        }
+        // REMOVED: Auto-create default subject - user should explicitly create courses
+        // The default "My Documents" course creation has been disabled
+        // Users will now create courses only when uploading documents
       }
     } catch (e) {
       debugPrint('Error loading subjects: $e');
     }
   }
 
-  /// Create a default "My Documents" subject if none exist
-  Future<void> _createDefaultSubject() async {
-    // Set flag to prevent recursive creation
-    _isCreatingDefaultSubject = true;
-
-    try {
-      final authProvider = context.read<AuthProvider>();
-      final userId = authProvider.user?.id;
-
-      if (userId == null) {
-        debugPrint('Cannot create default subject: User not authenticated');
-        _isCreatingDefaultSubject = false;
-        return;
-      }
-
-      // Check if "My Documents" already exists to prevent duplicates
-      final existingDocs = await FirebaseFirestore.instance
-          .collection('courses')
-          .where('userId', isEqualTo: userId)
-          .where('title', isEqualTo: 'My Documents')
-          .limit(1)
-          .get();
-
-      if (existingDocs.docs.isNotEmpty) {
-        debugPrint('My Documents course already exists, skipping creation');
-        _isCreatingDefaultSubject = false;
-        // Reload to get the existing course
-        if (mounted) {
-          await _loadSubjects();
-        }
-        return;
-      }
-
-      // Create default course in Firestore
-      await FirebaseFirestore.instance.collection('courses').add({
-        'userId': userId,
-        'title': 'My Documents',
-        'description': 'Default subject for your uploaded documents',
-        'createdAt': FieldValue.serverTimestamp(),
-        'updatedAt': FieldValue.serverTimestamp(),
-        'chapters': [],
-        'progress': 0.0,
-        'isActive': true,
-      });
-
-      debugPrint('✅ Created default "My Documents" course');
-
-      // Reload courses to get the newly created one
-      if (mounted) {
-        await _loadSubjects();
-      }
-    } catch (e) {
-      debugPrint('Error creating default subject: $e');
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Failed to create default subject: $e'),
-            backgroundColor: AppTheme.errorColor,
-          ),
-        );
-      }
-    } finally {
-      // Reset flag after operation completes
-      _isCreatingDefaultSubject = false;
-    }
-  }
+  // NOTE: Default "My Documents" subject creation has been REMOVED
+  // Courses are now only created when user explicitly uploads documents
+  // This prevents automatic/unexpected course creation
 
   @override
   Widget build(BuildContext context) {

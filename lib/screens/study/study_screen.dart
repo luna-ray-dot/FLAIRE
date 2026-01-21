@@ -7,6 +7,8 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import '../../providers/study_provider.dart';
 import '../../providers/document_provider.dart';
 import '../../providers/auth_provider.dart';
+import '../../services/adaptive_learning_service.dart';
+import '../../config/environment_config.dart';
 import '../../config/responsive_typography.dart';
 import '../../navigation/app_router.dart';
 import '../../theme/app_theme.dart';
@@ -437,17 +439,9 @@ class _StudyScreenState extends State<StudyScreen> {
     }
   }
 
-  /// Delete course from Firestore
+  /// Delete course from Firestore with FULL cascade delete
   Future<void> _deleteCourse(String courseId, String courseTitle) async {
     try {
-      final authProvider = context.read<AuthProvider>();
-      final userId = authProvider.user?.id;
-
-      if (userId == null) {
-        _showSnackBar('Error: Not logged in', isError: true);
-        return;
-      }
-
       // Show loading
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -463,55 +457,27 @@ class _StudyScreenState extends State<StudyScreen> {
                   ),
                 ),
                 const SizedBox(width: 12),
-                Text('Deleting "$courseTitle"...'),
+                Text('Deleting "$courseTitle" and all related data...'),
               ],
             ),
-            duration: const Duration(seconds: 10),
+            duration: const Duration(seconds: 30),
             backgroundColor: Colors.orange.shade700,
           ),
         );
       }
 
-      // Delete course from Firestore (top-level /courses collection)
-      await FirebaseFirestore.instance
-          .collection('courses')
-          .doc(courseId)
-          .delete();
-
-      // Also try to delete any flashcard decks associated with this course
-      try {
-        final flashcardDecks = await FirebaseFirestore.instance
-            .collection('flashcard_decks')
-            .where('courseId', isEqualTo: courseId)
-            .where('userId', isEqualTo: userId)
-            .get();
-
-        for (final deck in flashcardDecks.docs) {
-          await deck.reference.delete();
-        }
-      } catch (e) {
-        debugPrint('Note: Could not delete flashcard decks: $e');
-      }
-
-      // Also delete any flashcards in the top-level collection
-      try {
-        final flashcards = await FirebaseFirestore.instance
-            .collection('flashcards')
-            .where('courseId', isEqualTo: courseId)
-            .where('userId', isEqualTo: userId)
-            .get();
-
-        for (final card in flashcards.docs) {
-          await card.reference.delete();
-        }
-      } catch (e) {
-        debugPrint('Note: Could not delete flashcards: $e');
-      }
+      // CRITICAL: Use the comprehensive cascade delete service
+      // This deletes ALL related data: flashcards, documents, sessions, progress, etc.
+      final adaptiveService = AdaptiveLearningService(
+        apiKey: EnvironmentConfig.openAIApiKey,
+      );
+      await adaptiveService.deleteCourse(courseId);
 
       // Dismiss loading snackbar and show success
       if (mounted) {
         ScaffoldMessenger.of(context).hideCurrentSnackBar();
-        _showSnackBar('✅ "$courseTitle" deleted successfully');
+        _showSnackBar(
+            '✅ "$courseTitle" and all related data deleted successfully');
       }
 
       // Reload data
@@ -1034,7 +1000,8 @@ class _StudyScreenState extends State<StudyScreen> {
     // with `userId` + `courseId` fields (see document_to_study_pipeline_service.dart).
     Logger.debug(
         '🔍 FLASHCARD CHECK: Querying flashcards for userId=$userId, courseId=$courseId (using courseId field)');
-    Logger.debug('📊 Executing query: flashcards.where(userId == $userId AND courseId == $courseId)');
+    Logger.debug(
+        '📊 Executing query: flashcards.where(userId == $userId AND courseId == $courseId)');
     try {
       final flashcardsSnapshot = await FirebaseFirestore.instance
           .collection('flashcards')
@@ -1045,9 +1012,10 @@ class _StudyScreenState extends State<StudyScreen> {
 
       Logger.debug(
           '✅ Query returned ${flashcardsSnapshot.docs.length} documents');
-      
+
       if (flashcardsSnapshot.docs.isNotEmpty) {
-        Logger.debug('📄 Sample flashcard data: ${flashcardsSnapshot.docs.first.data()}');
+        Logger.debug(
+            '📄 Sample flashcard data: ${flashcardsSnapshot.docs.first.data()}');
       }
 
       if (flashcardsSnapshot.docs.isEmpty) {

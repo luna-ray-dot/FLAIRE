@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../models/course.dart';
 import '../services/integration_service.dart';
+import '../services/adaptive_learning_service.dart';
+import '../config/environment_config.dart';
 import '../core/result/result.dart';
 import '../utils/logger.dart';
 
@@ -11,6 +13,15 @@ class DocumentProvider extends ChangeNotifier {
       : _integrationService = integrationService;
   final IntegrationService _integrationService;
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
+
+  // Lazy initialization of adaptive learning service for cascade delete
+  AdaptiveLearningService? _adaptiveLearningService;
+  AdaptiveLearningService get _adaptiveService {
+    _adaptiveLearningService ??= AdaptiveLearningService(
+      apiKey: EnvironmentConfig.openAIApiKey,
+    );
+    return _adaptiveLearningService!;
+  }
 
   List<Course> _courses = [];
   List<Map<String, dynamic>> _documents = [];
@@ -191,30 +202,26 @@ class DocumentProvider extends ChangeNotifier {
     }
   }
 
-  /// Delete course
+  /// Delete course with FULL cascade delete of all related data
   Future<void> deleteCourse(String courseId) async {
     _setLoading(true);
     try {
-      // Delete course from Firestore
-      await _firestore.collection('courses').doc(courseId).delete();
+      Logger.info('🗑️ Deleting course with full cascade: $courseId');
 
-      // Delete associated documents
-      final documentsSnapshot = await _firestore
-          .collection('documents')
-          .where('courseId', isEqualTo: courseId)
-          .get();
-
-      for (final doc in documentsSnapshot.docs) {
-        await doc.reference.delete();
-      }
+      // CRITICAL: Use the comprehensive cascade delete from AdaptiveLearningService
+      // This deletes ALL related data: flashcards, documents, sessions, progress, etc.
+      await _adaptiveService.deleteCourse(courseId);
 
       // Remove from local state
       _courses.removeWhere((course) => course.id == courseId);
       _documents.removeWhere((doc) => doc['courseId'] == courseId);
 
+      Logger.info('✅ Course and all related data deleted: $courseId');
       notifyListeners();
     } catch (e) {
+      Logger.error('❌ Error deleting course: $e');
       _error = e.toString();
+      rethrow; // Propagate error so UI can show appropriate message
     } finally {
       _setLoading(false);
     }

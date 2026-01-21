@@ -1635,6 +1635,7 @@ Output JSON:
     final collections = [
       // Core content data
       {'name': 'flashcards', 'field': 'subjectId'},
+      {'name': 'flashcards', 'field': 'courseId'}, // Also delete by courseId
       {'name': 'adaptive_flashcards', 'field': 'subjectId'},
       {'name': 'userProgress', 'field': 'subjectId'},
       {'name': 'timetables', 'field': 'subjectId'},
@@ -1650,6 +1651,9 @@ Output JSON:
       {'name': 'exams', 'field': 'courseId'},
       {'name': 'lesson_completions', 'field': 'courseId'},
       {'name': 'timetable_completions', 'field': 'courseId'},
+      // Documents collection - CRITICAL: delete uploaded documents
+      {'name': 'documents', 'field': 'subjectId'},
+      {'name': 'documents', 'field': 'courseId'},
       // User interaction data (often missed)
       {'name': 'bookmarks', 'field': 'subjectId'},
       {'name': 'flashcard_bookmarks', 'field': 'subjectId'},
