@@ -721,12 +721,14 @@ Respond with ONLY the JSON object.''';
 
     while (attempt <= maxRetries) {
       try {
-        print('   🔍 DEBUG: Making Claude API request (attempt ${attempt + 1}/${maxRetries + 1})');
-        print('   🔑 API Key configured: ${AIConfig.claudeAPIKey.isNotEmpty ? "YES (${AIConfig.claudeAPIKey.length} chars)" : "NO"}');
+        print(
+            '   🔍 DEBUG: Making Claude API request (attempt ${attempt + 1}/${maxRetries + 1})');
+        print(
+            '   🔑 API Key configured: ${AIConfig.claudeAPIKey.isNotEmpty ? "YES (${AIConfig.claudeAPIKey.length} chars)" : "NO"}');
         print('   🤖 Model: ${AIConfig.claudeModel}');
         print('   📊 Max tokens: $maxTokens');
         print('   📝 Messages count: ${messages.length}');
-        
+
         final response = await _client
             .post(
               Uri.parse('${AIConfig.claudeBaseUrl}/messages'),
@@ -745,9 +747,10 @@ Respond with ONLY the JSON object.''';
             )
             .timeout(Duration(seconds: 60)); // Add timeout
 
-        print('   📡 DEBUG: Received response - Status: ${response.statusCode}');
+        print(
+            '   📡 DEBUG: Received response - Status: ${response.statusCode}');
         print('   📄 Response body length: ${response.body.length} characters');
-        
+
         if (response.statusCode == 200) {
           print('   ✅ DEBUG: Success! Parsing response...');
           return jsonDecode(response.body);
@@ -795,7 +798,7 @@ Respond with ONLY the JSON object.''';
       } catch (e) {
         print('   ❌ DEBUG: Exception caught: ${e.runtimeType}');
         print('   📝 Exception details: $e');
-        
+
         if (e is ClaudeException) {
           rethrow;
         }
@@ -1956,17 +1959,21 @@ If you can only make $dynamicCount truly excellent cards, do that.
 Create exactly $dynamicCount exceptional, deep-learning flashcards now.
 ''';
 
+      print(
+          '   🔍 DEBUG: About to await chat() with ${prompt.length} char prompt');
       final response = await chat(
         prompt,
         systemPrompt: systemPrompt,
         temperature: 0.5, // Lower for more factual output
         maxTokens: 8000, // Maximum output for comprehensive flashcards
       );
+      print('   ✅ DEBUG: chat() returned successfully');
 
       // DEBUG: Log the actual API response
       print('   🔍 DEBUG: Claude API Response received');
       print('   📏 Response length: ${response.length} characters');
-      print('   📄 First 500 chars: ${response.substring(0, response.length > 500 ? 500 : response.length)}');
+      print(
+          '   📄 First 500 chars: ${response.substring(0, response.length > 500 ? 500 : response.length)}');
       if (response.isEmpty) {
         print('   ❌ ERROR: Claude returned EMPTY response!');
       }
@@ -1977,11 +1984,12 @@ Create exactly $dynamicCount exceptional, deep-learning flashcards now.
       if (parsed is List) {
         print('   📊 DEBUG: Parsed list length: ${parsed.length}');
       }
-      
+
       if (parsed is! List || parsed.isEmpty) {
         Logger.error('Failed to parse flashcards from content response');
         print('   ❌ ERROR: Parsing failed or returned empty list');
-        print('   📄 Full response (first 1000 chars): ${response.substring(0, response.length > 1000 ? 1000 : response.length)}');
+        print(
+            '   📄 Full response (first 1000 chars): ${response.substring(0, response.length > 1000 ? 1000 : response.length)}');
         return [];
       }
 
@@ -2016,6 +2024,11 @@ Create exactly $dynamicCount exceptional, deep-learning flashcards now.
 
       return quality;
     } catch (e, stackTrace) {
+      print('   ❌ DEBUG: EXCEPTION in generateFlashcardsFromContent!');
+      print('   📝 Exception type: ${e.runtimeType}');
+      print('   📝 Exception message: $e');
+      print(
+          '   📚 Stack trace (first 500 chars): ${stackTrace.toString().substring(0, stackTrace.toString().length > 500 ? 500 : stackTrace.toString().length)}');
       ErrorHandler.handleError(e, stackTrace);
       return [];
     }
