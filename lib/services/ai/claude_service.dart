@@ -721,6 +721,12 @@ Respond with ONLY the JSON object.''';
 
     while (attempt <= maxRetries) {
       try {
+        print('   🔍 DEBUG: Making Claude API request (attempt ${attempt + 1}/${maxRetries + 1})');
+        print('   🔑 API Key configured: ${AIConfig.claudeAPIKey.isNotEmpty ? "YES (${AIConfig.claudeAPIKey.length} chars)" : "NO"}');
+        print('   🤖 Model: ${AIConfig.claudeModel}');
+        print('   📊 Max tokens: $maxTokens');
+        print('   📝 Messages count: ${messages.length}');
+        
         final response = await _client
             .post(
               Uri.parse('${AIConfig.claudeBaseUrl}/messages'),
@@ -739,7 +745,11 @@ Respond with ONLY the JSON object.''';
             )
             .timeout(Duration(seconds: 60)); // Add timeout
 
+        print('   📡 DEBUG: Received response - Status: ${response.statusCode}');
+        print('   📄 Response body length: ${response.body.length} characters');
+        
         if (response.statusCode == 200) {
+          print('   ✅ DEBUG: Success! Parsing response...');
           return jsonDecode(response.body);
         } else if (response.statusCode == 429) {
           // Rate limit exceeded
@@ -775,12 +785,17 @@ Respond with ONLY the JSON object.''';
         }
 
         // Other errors or final attempt failed
+        print('   ❌ DEBUG: API error - Status: ${response.statusCode}');
+        print('   📄 Error response: ${response.body}');
         final error = jsonDecode(response.body);
         throw ClaudeException(
           error['error']['message'] ?? 'Unknown error occurred',
           statusCode: response.statusCode,
         );
       } catch (e) {
+        print('   ❌ DEBUG: Exception caught: ${e.runtimeType}');
+        print('   📝 Exception details: $e');
+        
         if (e is ClaudeException) {
           rethrow;
         }
@@ -1948,10 +1963,25 @@ Create exactly $dynamicCount exceptional, deep-learning flashcards now.
         maxTokens: 8000, // Maximum output for comprehensive flashcards
       );
 
+      // DEBUG: Log the actual API response
+      print('   🔍 DEBUG: Claude API Response received');
+      print('   📏 Response length: ${response.length} characters');
+      print('   📄 First 500 chars: ${response.substring(0, response.length > 500 ? 500 : response.length)}');
+      if (response.isEmpty) {
+        print('   ❌ ERROR: Claude returned EMPTY response!');
+      }
+
       // Use safe JSON parsing with validation
       final parsed = AIValidation.safeJsonParse(response, isArray: true);
+      print('   🔍 DEBUG: Parsed result type: ${parsed.runtimeType}');
+      if (parsed is List) {
+        print('   📊 DEBUG: Parsed list length: ${parsed.length}');
+      }
+      
       if (parsed is! List || parsed.isEmpty) {
         Logger.error('Failed to parse flashcards from content response');
+        print('   ❌ ERROR: Parsing failed or returned empty list');
+        print('   📄 Full response (first 1000 chars): ${response.substring(0, response.length > 1000 ? 1000 : response.length)}');
         return [];
       }
 
