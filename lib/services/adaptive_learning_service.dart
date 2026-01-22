@@ -1842,7 +1842,8 @@ Output JSON:
     String userId,
   ) async {
     try {
-      Logger.adaptive('🗑️ Deleting document subcollections for course: $courseId');
+      Logger.adaptive(
+          '🗑️ Deleting document subcollections for course: $courseId');
 
       // Get all timetables for this course
       final timetablesSnapshot = await _firestore
