@@ -50,7 +50,13 @@ class ClaudeService {
     int maxTokens =
         AIConfig.defaultOutputTokens, // Use configurable default tokens
   }) async {
+    print('   🎯 DEBUG: chat() method called');
+    print('   📏 Message length: ${message.length} characters');
+    print(
+        '   🔒 System prompt: ${systemPrompt != null ? "YES (${systemPrompt.length} chars)" : "NO"}');
+
     try {
+      print('   🔍 DEBUG: Checking rate limiting...');
       // SECURITY: Rate limiting check
       if (currentUserId != null) {
         final rateLimitResult = _rateLimiter.checkAndRecord(
@@ -77,7 +83,9 @@ class ClaudeService {
 
       final messages = <Map<String, String>>[];
 
+      print('   📦 DEBUG: Building message array...');
       if (sanitizedContext != null && sanitizedContext.isNotEmpty) {
+        print('   🎯 DEBUG: Adding context message (${sanitizedContext.length} chars)');
         messages.add({
           'role': 'user',
           'content': sanitizedContext,
@@ -86,19 +94,25 @@ class ClaudeService {
           'role': 'assistant',
           'content': 'I understand the context. How can I help?',
         });
+        print('   ✅ DEBUG: Context messages added (2 messages)');
       }
 
+      print('   🎯 DEBUG: Adding main message (${sanitizedMessage.length} chars)');
       messages.add({
         'role': 'user',
         'content': sanitizedMessage,
       });
+      print('   ✅ DEBUG: Main message added, total messages: ${messages.length}');
 
+      print('   🚀 DEBUG: About to call _makeRequest...');
       final response = await _makeRequest(
         messages: messages,
         systemPrompt: systemPrompt,
         temperature: temperature,
         maxTokens: maxTokens,
       );
+      print('   🎉 DEBUG: _makeRequest returned successfully');
+      print('   📏 DEBUG: Response length: ${response.length}');
 
       return _extractContent(response);
     } catch (e, stackTrace) {
