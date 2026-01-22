@@ -85,7 +85,8 @@ class ClaudeService {
 
       print('   📦 DEBUG: Building message array...');
       if (sanitizedContext != null && sanitizedContext.isNotEmpty) {
-        print('   🎯 DEBUG: Adding context message (${sanitizedContext.length} chars)');
+        print(
+            '   🎯 DEBUG: Adding context message (${sanitizedContext.length} chars)');
         messages.add({
           'role': 'user',
           'content': sanitizedContext,
@@ -97,12 +98,14 @@ class ClaudeService {
         print('   ✅ DEBUG: Context messages added (2 messages)');
       }
 
-      print('   🎯 DEBUG: Adding main message (${sanitizedMessage.length} chars)');
+      print(
+          '   🎯 DEBUG: Adding main message (${sanitizedMessage.length} chars)');
       messages.add({
         'role': 'user',
         'content': sanitizedMessage,
       });
-      print('   ✅ DEBUG: Main message added, total messages: ${messages.length}');
+      print(
+          '   ✅ DEBUG: Main message added, total messages: ${messages.length}');
 
       print('   🚀 DEBUG: About to call _makeRequest...');
       final response = await _makeRequest(

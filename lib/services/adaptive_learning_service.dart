@@ -1639,6 +1639,7 @@ Output JSON:
       {'name': 'adaptive_flashcards', 'field': 'subjectId'},
       {'name': 'userProgress', 'field': 'subjectId'},
       {'name': 'timetables', 'field': 'subjectId'},
+      {'name': 'timetables', 'field': 'courseId'}, // Also delete by courseId
       {'name': 'scheduled_flashcard_notifications', 'field': 'subjectId'},
       {'name': 'daily_content', 'field': 'subjectId'},
       {'name': 'study_sessions', 'field': 'subjectId'},
@@ -1649,15 +1650,25 @@ Output JSON:
       {'name': 'exam_submissions', 'field': 'subjectId'},
       // Course-specific collections
       {'name': 'exams', 'field': 'courseId'},
+      {'name': 'lessons', 'field': 'courseId'}, // CRITICAL: lessons data
+      {'name': 'chapters', 'field': 'courseId'}, // CRITICAL: chapter data
+      {'name': 'contents', 'field': 'courseId'}, // CRITICAL: content data
       {'name': 'lesson_completions', 'field': 'courseId'},
       {'name': 'timetable_completions', 'field': 'courseId'},
+      // Podcasts - CRITICAL for audio content
+      {'name': 'podcasts', 'field': 'courseId'},
+      {'name': 'podcasts', 'field': 'subjectId'}, // Also by subjectId
+      {'name': 'podcast_vectors', 'field': 'courseId'}, // Vector embeddings
       // Documents collection - CRITICAL: delete uploaded documents
       {'name': 'documents', 'field': 'subjectId'},
       {'name': 'documents', 'field': 'courseId'},
       // User interaction data (often missed)
       {'name': 'bookmarks', 'field': 'subjectId'},
+      {'name': 'bookmarks', 'field': 'courseId'}, // Also by courseId
       {'name': 'flashcard_bookmarks', 'field': 'subjectId'},
+      {'name': 'flashcard_bookmarks', 'field': 'courseId'}, // Also by courseId
       {'name': 'reviews', 'field': 'subjectId'},
+      {'name': 'reviews', 'field': 'courseId'}, // Also by courseId
       // AI/Analytics data
       {'name': 'adaptation_history', 'field': 'subjectId'},
       {'name': 'performance_analytics', 'field': 'subjectId'},
@@ -1670,8 +1681,13 @@ Output JSON:
       {'name': 'weak_spot_analysis', 'field': 'subjectId'},
       // Gamification data
       {'name': 'xp_events', 'field': 'subjectId'},
+      {'name': 'xp_events', 'field': 'courseId'}, // Also by courseId
       // Session tracking
       {'name': 'flashcard_sessions', 'field': 'subjectId'},
+      {'name': 'flashcard_sessions', 'field': 'courseId'}, // Also by courseId
+      // Queue and scheduling
+      {'name': 'flashcard_queue', 'field': 'courseId'},
+      {'name': 'review_queue', 'field': 'courseId'},
     ];
 
     for (final collection in collections) {
@@ -1738,6 +1754,9 @@ Output JSON:
       }
     }
 
+    // Delete document subcollections (lessons under timetables, questions under exams, etc.)
+    await _deleteDocumentSubcollections(courseId, userId);
+
     // Delete user-specific subcollections
     await _deleteUserSubcollections(userId, courseId);
 
@@ -1794,8 +1813,111 @@ Output JSON:
         Logger.adaptive(
             '✅ Deleted ${spacedRepQuery.docs.length} spaced repetition entries');
       }
+
+      // Delete flashcard_queue items for this course
+      final queueQuery = await _firestore
+          .collection('users')
+          .doc(userId)
+          .collection('flashcard_queue')
+          .where('courseId', isEqualTo: courseId)
+          .get();
+
+      if (queueQuery.docs.isNotEmpty) {
+        final batch = _firestore.batch();
+        for (final doc in queueQuery.docs) {
+          batch.delete(doc.reference);
+        }
+        await batch.commit();
+        Logger.adaptive(
+            '✅ Deleted ${queueQuery.docs.length} flashcard queue items');
+      }
     } catch (e, stackTrace) {
       Logger.error('Failed to delete user subcollections', null, e, stackTrace);
+    }
+  }
+
+  /// Delete subcollections under parent documents (e.g., lessons under timetables)
+  Future<void> _deleteDocumentSubcollections(
+    String courseId,
+    String userId,
+  ) async {
+    try {
+      Logger.adaptive('🗑️ Deleting document subcollections for course: $courseId');
+
+      // Get all timetables for this course
+      final timetablesSnapshot = await _firestore
+          .collection('timetables')
+          .where('courseId', isEqualTo: courseId)
+          .get();
+
+      for (final timetableDoc in timetablesSnapshot.docs) {
+        // Delete lessons subcollection under this timetable
+        try {
+          final lessonsSnapshot =
+              await timetableDoc.reference.collection('lessons').get();
+          if (lessonsSnapshot.docs.isNotEmpty) {
+            final batch = _firestore.batch();
+            for (final lessonDoc in lessonsSnapshot.docs) {
+              batch.delete(lessonDoc.reference);
+            }
+            await batch.commit();
+            Logger.adaptive(
+                '✅ Deleted ${lessonsSnapshot.docs.length} lessons from timetable ${timetableDoc.id}');
+          }
+        } catch (e) {
+          Logger.warning(
+              'Failed to delete lessons from timetable ${timetableDoc.id}: $e');
+        }
+      }
+
+      // Get all exams for this course
+      final examsSnapshot = await _firestore
+          .collection('exams')
+          .where('courseId', isEqualTo: courseId)
+          .get();
+
+      for (final examDoc in examsSnapshot.docs) {
+        // Delete questions subcollection under this exam
+        try {
+          final questionsSnapshot =
+              await examDoc.reference.collection('questions').get();
+          if (questionsSnapshot.docs.isNotEmpty) {
+            final batch = _firestore.batch();
+            for (final questionDoc in questionsSnapshot.docs) {
+              batch.delete(questionDoc.reference);
+            }
+            await batch.commit();
+            Logger.adaptive(
+                '✅ Deleted ${questionsSnapshot.docs.length} questions from exam ${examDoc.id}');
+          }
+        } catch (e) {
+          Logger.warning(
+              'Failed to delete questions from exam ${examDoc.id}: $e');
+        }
+
+        // Delete submissions subcollection under this exam
+        try {
+          final submissionsSnapshot =
+              await examDoc.reference.collection('submissions').get();
+          if (submissionsSnapshot.docs.isNotEmpty) {
+            final batch = _firestore.batch();
+            for (final submissionDoc in submissionsSnapshot.docs) {
+              batch.delete(submissionDoc.reference);
+            }
+            await batch.commit();
+            Logger.adaptive(
+                '✅ Deleted ${submissionsSnapshot.docs.length} submissions from exam ${examDoc.id}');
+          }
+        } catch (e) {
+          Logger.warning(
+              'Failed to delete submissions from exam ${examDoc.id}: $e');
+        }
+      }
+
+      Logger.adaptive('✅ Document subcollections deleted successfully');
+    } catch (e, stackTrace) {
+      Logger.error(
+          'Failed to delete document subcollections', null, e, stackTrace);
     }
   }
 
