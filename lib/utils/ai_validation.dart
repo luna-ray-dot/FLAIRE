@@ -132,7 +132,78 @@ class AIValidation {
     // We need to escape them properly
     json = _escapeControlCharactersInStrings(json);
 
+    // Fix unescaped quotes inside JSON strings (very common AI error)
+    // e.g., "conceptNotes": "The term "confidential" means..." should be
+    //       "conceptNotes": "The term \"confidential\" means..."
+    json = _fixUnescapedQuotesInStrings(json);
+
     return json;
+  }
+
+  /// Fix unescaped quotes inside JSON string values
+  /// AI often writes: "The term "word" means..."
+  /// Should be: "The term \"word\" means..."
+  static String _fixUnescapedQuotesInStrings(String json) {
+    // Use regex to find string values and fix internal quotes
+    // Pattern: find content between quotes that contains unescaped quotes
+    final buffer = StringBuffer();
+    int i = 0;
+
+    while (i < json.length) {
+      // Look for start of a JSON string value (after : or [ or ,)
+      if (json[i] == '"') {
+        // Check if this is a JSON key or value start
+        buffer.write('"');
+        i++;
+
+        // Read the string content until we find the closing quote
+        // But we need to be smart about nested quotes
+        final stringContent = StringBuffer();
+
+        while (i < json.length) {
+          final char = json[i];
+
+          // Handle escaped characters
+          if (char == '\\' && i + 1 < json.length) {
+            stringContent.write(char);
+            stringContent.write(json[i + 1]);
+            i += 2;
+            continue;
+          }
+
+          // Check if this quote ends the string or is an inner quote
+          if (char == '"') {
+            // Look ahead to see if this is a valid JSON string terminator
+            // Valid terminators: followed by , or } or ] or : or whitespace then these
+            final remaining = json.substring(i + 1).trimLeft();
+            if (remaining.isEmpty ||
+                remaining.startsWith(',') ||
+                remaining.startsWith('}') ||
+                remaining.startsWith(']') ||
+                remaining.startsWith(':')) {
+              // This is the real end of the string
+              buffer.write(stringContent.toString());
+              buffer.write('"');
+              i++;
+              break;
+            } else {
+              // This is an inner quote - escape it
+              stringContent.write('\\"');
+              i++;
+              continue;
+            }
+          }
+
+          stringContent.write(char);
+          i++;
+        }
+      } else {
+        buffer.write(json[i]);
+        i++;
+      }
+    }
+
+    return buffer.toString();
   }
 
   /// Escape ALL control characters inside JSON string values
