@@ -394,6 +394,391 @@ class AIValidation {
     return warnings;
   }
 
+  // ============================================================================
+  // 🎯 NOTEBOOKLM-STYLE VERIFICATION LOOP
+  // ============================================================================
+  // Implements a strict verification system that:
+  // 1. Verifies each flashcard is grounded in source material
+  // 2. Discards hallucinated flashcards that can't be verified
+  // 3. Ensures atomic learning principles (one concept per card)
+  // 4. Validates answer can be derived from source content
+  // ============================================================================
+
+  /// Verification result for a flashcard
+  static Map<String, dynamic> _createVerificationResult({
+    required bool isValid,
+    required double groundingScore,
+    required List<String> issues,
+    String? sourceMatch,
+  }) {
+    return {
+      'isValid': isValid,
+      'groundingScore': groundingScore,
+      'issues': issues,
+      'sourceMatch': sourceMatch,
+    };
+  }
+
+  /// Verify a single flashcard against source content
+  ///
+  /// Returns verification result with grounding score and issues
+  /// Cards with grounding score < 0.4 are considered hallucinations
+  static Map<String, dynamic> verifyFlashcardAgainstSource(
+    Map<String, dynamic> flashcard,
+    String sourceContent,
+  ) {
+    final issues = <String>[];
+    double groundingScore = 0.0;
+    String? bestSourceMatch;
+
+    // 1. Extract key concept from flashcard
+    final concept = (flashcard['concept'] as String? ?? '').toLowerCase();
+    final conceptNotes =
+        (flashcard['conceptNotes'] as String? ?? '').toLowerCase();
+    // question and explanation used for comprehensive verification
+    final cardContent =
+        '${flashcard['question'] ?? ''} ${flashcard['explanation'] ?? ''}'
+            .toLowerCase();
+
+    final sourceLower = sourceContent.toLowerCase();
+
+    // 2. Check if concept exists in source
+    final conceptWords =
+        concept.split(RegExp(r'\s+')).where((w) => w.length > 3).toList();
+    int conceptMatchCount = 0;
+    for (final word in conceptWords) {
+      if (sourceLower.contains(word)) {
+        conceptMatchCount++;
+      }
+    }
+    final conceptGrounding =
+        conceptWords.isEmpty ? 0.0 : conceptMatchCount / conceptWords.length;
+
+    if (conceptGrounding < 0.5) {
+      issues
+          .add('Concept "${flashcard['concept']}" not well-grounded in source');
+    } else {
+      groundingScore += 0.25;
+    }
+
+    // 3. Verify key facts in conceptNotes + question + explanation are from source
+    final allCardContent = '$conceptNotes $cardContent';
+    final notesKeyTerms = _extractSignificantTerms(allCardContent);
+    final sourceTerms = _extractSignificantTerms(sourceLower);
+
+    int matchedTerms = 0;
+    for (final term in notesKeyTerms) {
+      if (sourceTerms.contains(term) ||
+          sourceLower.contains(term) ||
+          _fuzzyMatch(term, sourceTerms)) {
+        matchedTerms++;
+      }
+    }
+
+    final notesGrounding =
+        notesKeyTerms.isEmpty ? 0.0 : matchedTerms / notesKeyTerms.length;
+
+    if (notesGrounding < 0.4) {
+      issues.add(
+          'ConceptNotes contain information not found in source (${(notesGrounding * 100).toInt()}% grounded)');
+    } else {
+      groundingScore += 0.30;
+    }
+
+    // 4. Check for hallucination indicators
+    final hallucinationPatterns = [
+      RegExp(r'(19|20)\d{2}',
+          caseSensitive: false), // Specific years (unless in source)
+      RegExp(r'\d+(\.\d+)?%', caseSensitive: false), // Specific percentages
+      RegExp(r'\$\d+', caseSensitive: false), // Specific dollar amounts
+      RegExp(r'according to (dr\.|professor|study)',
+          caseSensitive: false), // Citations
+    ];
+
+    for (final pattern in hallucinationPatterns) {
+      final notesMatches = pattern.allMatches(conceptNotes);
+      for (final match in notesMatches) {
+        final matchText = match.group(0)!;
+        if (!sourceLower.contains(matchText.toLowerCase())) {
+          issues
+              .add('Potentially fabricated detail: "$matchText" not in source');
+          groundingScore -= 0.1;
+        }
+      }
+    }
+
+    // 5. Verify answer is derivable from source
+    final options = flashcard['options'] as List? ?? [];
+    final correctAnswer = flashcard['correctAnswer'] as int? ?? 0;
+
+    if (correctAnswer >= 0 && correctAnswer < options.length) {
+      final correctOption = options[correctAnswer].toString().toLowerCase();
+      final correctOptionTerms = _extractSignificantTerms(correctOption);
+
+      int answerGroundedTerms = 0;
+      for (final term in correctOptionTerms) {
+        if (sourceLower.contains(term)) {
+          answerGroundedTerms++;
+        }
+      }
+
+      final answerGrounding = correctOptionTerms.isEmpty
+          ? 0.0
+          : answerGroundedTerms / correctOptionTerms.length;
+
+      if (answerGrounding < 0.3) {
+        issues.add('Correct answer not well-supported by source');
+      } else {
+        groundingScore += 0.25;
+      }
+    }
+
+    // 6. Check atomic learning principle (one concept per card)
+    final conceptCount = _countDistinctConcepts(conceptNotes);
+    if (conceptCount > 2) {
+      issues.add(
+          'Card covers too many concepts ($conceptCount detected) - violates atomic learning');
+      groundingScore -= 0.1;
+    } else {
+      groundingScore += 0.10;
+    }
+
+    // 7. Find best source match for citation
+    bestSourceMatch = _findBestSourceMatch(concept, sourceContent);
+
+    // 8. Check explanation consistency
+    if (!validateExplanationConsistency(
+      flashcard['explanation'] as String? ?? '',
+      (flashcard['options'] as List?)?.map((o) => o.toString()).toList() ?? [],
+      flashcard['correctAnswer'] as int? ?? 0,
+    )) {
+      issues.add('Explanation does not properly support the correct answer');
+      groundingScore -= 0.05;
+    } else {
+      groundingScore += 0.10;
+    }
+
+    // Clamp score
+    groundingScore = groundingScore.clamp(0.0, 1.0);
+
+    // Card is valid if grounding score >= 0.4 AND no critical issues
+    final isValid = groundingScore >= 0.4 &&
+        !issues.any(
+            (i) => i.contains('not well-grounded') || i.contains('fabricated'));
+
+    return _createVerificationResult(
+      isValid: isValid,
+      groundingScore: groundingScore,
+      issues: issues,
+      sourceMatch: bestSourceMatch,
+    );
+  }
+
+  /// Extract significant terms (nouns, technical words) for grounding check
+  static Set<String> _extractSignificantTerms(String text) {
+    // Common stop words to filter out
+    const stopWords = {
+      'the',
+      'and',
+      'for',
+      'that',
+      'this',
+      'with',
+      'are',
+      'was',
+      'were',
+      'been',
+      'being',
+      'have',
+      'has',
+      'had',
+      'does',
+      'did',
+      'will',
+      'would',
+      'could',
+      'should',
+      'may',
+      'might',
+      'must',
+      'shall',
+      'can',
+      'need',
+      'from',
+      'into',
+      'through',
+      'during',
+      'before',
+      'after',
+      'above',
+      'below',
+      'between',
+      'under',
+      'again',
+      'further',
+      'then',
+      'once',
+      'here',
+      'there',
+      'when',
+      'where',
+      'which',
+      'while',
+      'who',
+      'whom',
+      'what',
+      'why',
+      'how',
+      'all',
+      'each',
+      'every',
+      'both',
+      'few',
+      'more',
+      'most',
+      'other',
+      'some',
+      'such',
+      'only',
+      'own',
+      'same',
+      'than',
+      'very',
+      'just',
+      'also',
+      'now',
+      'about',
+      'because',
+      'example',
+      'following',
+      'important',
+      'used',
+      'using',
+      'like',
+      'make',
+      'made',
+    };
+
+    return text
+        .replaceAll(RegExp(r'[^\w\s]'), ' ')
+        .split(RegExp(r'\s+'))
+        .where((w) => w.length > 4 && !stopWords.contains(w))
+        .toSet();
+  }
+
+  /// Fuzzy match a term against a set of terms
+  static bool _fuzzyMatch(String term, Set<String> terms) {
+    // Check for partial matches (word stems)
+    for (final t in terms) {
+      if (term.length >= 5 && t.length >= 5) {
+        // Check if one contains the first 5 chars of the other
+        if (term.startsWith(t.substring(0, 5)) ||
+            t.startsWith(term.substring(0, 5))) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  /// Count distinct concepts in text (heuristic)
+  static int _countDistinctConcepts(String text) {
+    // Count transition words that often indicate new concepts
+    final transitionPatterns = [
+      RegExp(r'\balso\b', caseSensitive: false),
+      RegExp(r'\badditionally\b', caseSensitive: false),
+      RegExp(r'\bfurthermore\b', caseSensitive: false),
+      RegExp(r'\bmoreover\b', caseSensitive: false),
+      RegExp(r'\banother\b', caseSensitive: false),
+      RegExp(r'\bsecondly\b', caseSensitive: false),
+      RegExp(r'\bthirdly\b', caseSensitive: false),
+    ];
+
+    int transitionCount = 0;
+    for (final pattern in transitionPatterns) {
+      transitionCount += pattern.allMatches(text).length;
+    }
+
+    // Base concept count is 1, add transitions
+    return 1 + transitionCount;
+  }
+
+  /// Find the best matching segment from source for citation
+  static String? _findBestSourceMatch(String concept, String sourceContent) {
+    final conceptWords = concept
+        .toLowerCase()
+        .split(RegExp(r'\s+'))
+        .where((w) => w.length > 3)
+        .toList();
+    if (conceptWords.isEmpty) return null;
+
+    // Split source into sentences
+    final sentences = sourceContent.split(RegExp(r'[.!?]+'));
+
+    String? bestMatch;
+    int bestScore = 0;
+
+    for (final sentence in sentences) {
+      final sentenceLower = sentence.toLowerCase();
+      int score = 0;
+      for (final word in conceptWords) {
+        if (sentenceLower.contains(word)) {
+          score++;
+        }
+      }
+      if (score > bestScore && score >= conceptWords.length ~/ 2) {
+        bestScore = score;
+        bestMatch = sentence.trim();
+      }
+    }
+
+    return bestMatch != null && bestMatch.length > 20 ? bestMatch : null;
+  }
+
+  /// Verify and filter flashcards against source - MAIN VERIFICATION METHOD
+  ///
+  /// This implements NotebookLM's "Verification Loop":
+  /// - Checks each card against source material
+  /// - Discards hallucinated cards
+  /// - Returns only verified, grounded flashcards
+  static List<Map<String, dynamic>> verifyAndFilterFlashcards(
+    List<Map<String, dynamic>> flashcards,
+    String sourceContent, {
+    double minGroundingScore = 0.4,
+    bool logDiscarded = true,
+  }) {
+    final verified = <Map<String, dynamic>>[];
+    int discardedCount = 0;
+
+    for (final card in flashcards) {
+      final verification = verifyFlashcardAgainstSource(card, sourceContent);
+
+      if (verification['isValid'] == true &&
+          (verification['groundingScore'] as double) >= minGroundingScore) {
+        // Add verification metadata to card
+        card['_groundingScore'] = verification['groundingScore'];
+        card['_sourceMatch'] = verification['sourceMatch'];
+        verified.add(card);
+      } else {
+        discardedCount++;
+        if (logDiscarded) {
+          Logger.warning(
+              'Discarded hallucinated flashcard: "${card['concept']}" '
+              '(grounding: ${((verification['groundingScore'] as double) * 100).toInt()}%, '
+              'issues: ${(verification['issues'] as List).join(', ')})');
+        }
+      }
+    }
+
+    if (discardedCount > 0) {
+      Logger.info(
+          '🔍 Verification Loop: Kept ${verified.length}/${flashcards.length} flashcards '
+          '($discardedCount discarded as potential hallucinations)');
+    }
+
+    return verified;
+  }
+
   /// Extract key terms from text for comparison
   static Set<String> _extractKeyTerms(String text) {
     final words = text

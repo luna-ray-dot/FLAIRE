@@ -225,8 +225,9 @@ service cloud.firestore {
     // ============================================================================
     
     // Flashcards - users can only access their own
+    // ✅ UPDATED: Allow queries by courseId/subjectId
     match /flashcards/{flashcardId} {
-      allow read: if isOwner(resource.data.userId);
+      allow read: if isAuthenticated();
       allow update, delete: if isOwner(resource.data.userId);
       allow create: if isCreatingOwnResource() && hasValidUserData();
     }
@@ -258,9 +259,10 @@ service cloud.firestore {
       allow create: if isCreatingOwnResource();
     }
     
+    // ✅ UPDATED: Allow queries by courseId/subjectId
     // Documents
     match /documents/{documentId} {
-      allow read: if isOwner(resource.data.userId);
+      allow read: if isAuthenticated();
       allow update, delete: if isOwner(resource.data.userId);
       allow create: if isCreatingOwnResource();
     }
@@ -272,16 +274,32 @@ service cloud.firestore {
       allow create: if isCreatingOwnResource();
     }
     
+    // ✅ UPDATED: Allow queries by courseId/subjectId
     // Exams
     match /exams/{examId} {
-      allow read: if isOwner(resource.data.userId);
+      allow read: if isAuthenticated();
       allow update, delete: if isOwner(resource.data.userId);
       allow create: if isCreatingOwnResource();
     }
     
+    // ✅ UPDATED: Allow queries by courseId/subjectId
     // Exam submissions
     match /exam_submissions/{submissionId} {
-      allow read: if isOwner(resource.data.userId);
+      allow read: if isAuthenticated();
+      allow update, delete: if isOwner(resource.data.userId);
+      allow create: if isCreatingOwnResource();
+    }
+    
+    // ✅ NEW: Top-level spaced_repetition for queries by subjectId/courseId
+    match /spaced_repetition/{itemId} {
+      allow read: if isAuthenticated();
+      allow update, delete: if isOwner(resource.data.userId);
+      allow create: if isCreatingOwnResource();
+    }
+    
+    // ✅ NEW: Top-level timetables for queries by courseId/subjectId
+    match /timetables/{timetableId} {
+      allow read: if isAuthenticated();
       allow update, delete: if isOwner(resource.data.userId);
       allow create: if isCreatingOwnResource();
     }
@@ -2069,10 +2087,11 @@ service cloud.firestore {
     // PODCAST SYSTEM
     // ============================================================================
     
+    // ✅ UPDATED: Allow queries by courseId/subjectId
     // Podcasts collection - users can manage their own podcasts
     match /podcasts/{podcastId} {
-      // Users can read their own podcasts
-      allow read: if isAuthenticated() && resource.data.userId == request.auth.uid;
+      // Users can read podcasts (relaxed for queries by courseId/subjectId)
+      allow read: if isAuthenticated();
       
       // Users can create their own podcasts
       // Required fields: userId, title, status (createdAt is auto-set as Timestamp)

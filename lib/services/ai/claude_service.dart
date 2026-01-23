@@ -1954,14 +1954,43 @@ BLOOM'S TAXONOMY DISTRIBUTION (Target percentages):
 - 10% Synthesis: "How could you combine...", "Design a solution for..."
 
 ═══════════════════════════════════════════════════════════════════
-ANTI-HALLUCINATION RULES (STRICT):
+🎯 SEMANTIC DISTILLATION PROCESS (Follow this pipeline):
+═══════════════════════════════════════════════════════════════════
+
+STEP 1 - ENTITY & CONCEPT EXTRACTION:
+Scan the source for HIGH-SIGNAL content:
+• DEFINITIONS: "X is defined as...", "X refers to..."
+• CAUSAL RELATIONSHIPS: "X leads to Y", "Because of X, Y happens"
+• PROCESSES: Steps, stages, sequences, workflows
+• COMPARISONS: Differences, similarities, contrasts
+• KEY PRINCIPLES: Rules, laws, theorems, guidelines
+
+STEP 2 - ATOMIC LEARNING PRINCIPLE:
+Each flashcard must test EXACTLY ONE cognitive check:
+• ONE concept per card (not multiple concepts bundled)
+• ONE clear question (not compound questions)
+• ONE correct answer (not "all of the above")
+• If a concept is complex, split into multiple cards
+
+STEP 3 - VERIFICATION LOOP (CRITICAL):
+Before finalizing each card, ask yourself:
+• "Can I point to the EXACT sentence in the source that supports this?"
+• "Is the correct answer DIRECTLY derivable from the source?"
+• "Would a student who ONLY read the source be able to answer this?"
+If the answer is NO to ANY of these → DISCARD THE CARD
+
+═══════════════════════════════════════════════════════════════════
+🚫 ANTI-HALLUCINATION RULES (STRICT - VIOLATIONS CAUSE CARD REJECTION):
 ═══════════════════════════════════════════════════════════════════
 1. Every concept MUST come from the SOURCE MATERIAL above
 2. Do NOT add facts, dates, statistics, or names not in the source
-3. Examples should ILLUSTRATE source concepts, not add new information
-4. Wrong answers should be PLAUSIBLE based on misreading the source
-5. Questions must be answerable from the source alone
-6. If something is unclear in the source, say "Based on the source..."
+3. Do NOT invent examples - derive them from source context
+4. Do NOT add "common knowledge" not explicitly stated in source
+5. Wrong answers must be PLAUSIBLE MISREADINGS of the source
+6. Questions must be answerable from the source ALONE
+7. If unsure whether something is in source → DO NOT INCLUDE IT
+8. NEVER fabricate quotes, studies, or citations
+9. "sourceReference" MUST point to actual content in the source
 
 ═══════════════════════════════════════════════════════════════════
 QUALITY REQUIREMENTS (NON-NEGOTIABLE):
@@ -2027,31 +2056,26 @@ Create exactly $dynamicCount exceptional, deep-learning flashcards now.
       final quality =
           AIValidation.enforceQualityThreshold(validated, minScore: 50);
 
-      // ✅ Check for hallucinations against source content
-      int hallucinationWarnings = 0;
-      for (final card in quality) {
-        final warnings = AIValidation.checkForHallucinations(
-          '${card['concept']} ${card['conceptNotes']} ${card['explanation']}',
-          sourceContent: content,
-        );
-        if (warnings.isNotEmpty) {
-          card['_hallucinationWarnings'] = warnings;
-          hallucinationWarnings++;
-          Logger.warning(
-              'Hallucination warning for "${card['concept']}": ${warnings.join(', ')}');
-        }
-      }
+      // ✅ NOTEBOOKLM-STYLE VERIFICATION LOOP
+      // Verify each flashcard against source content and discard hallucinations
+      final verified = AIValidation.verifyAndFilterFlashcards(
+        quality,
+        content,
+        minGroundingScore: 0.4,
+        logDiscarded: true,
+      );
 
-      // Log grounding quality
-      if (quality.isNotEmpty) {
-        final groundingQuality =
-            ((quality.length - hallucinationWarnings) / quality.length * 100)
-                .toInt();
+      // Log verification results
+      if (verified.length < quality.length) {
         Logger.info(
-            '📊 Flashcard grounding quality: $groundingQuality% (${quality.length - hallucinationWarnings}/${quality.length} clean)');
+            '🔍 Verification complete: ${verified.length}/${quality.length} flashcards verified '
+            '(${quality.length - verified.length} discarded as hallucinations)');
+      } else {
+        Logger.info(
+            '✅ All ${verified.length} flashcards verified against source');
       }
 
-      return quality;
+      return verified;
     } catch (e, stackTrace) {
       print('   ❌ DEBUG: EXCEPTION in generateFlashcardsFromContent!');
       print('   📝 Exception type: ${e.runtimeType}');
