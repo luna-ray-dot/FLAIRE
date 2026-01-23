@@ -127,30 +127,30 @@ class AIValidation {
       (match) => match.group(1)!,
     );
 
-    // Fix unescaped newlines inside JSON strings (common AI error)
-    // Claude often returns multiline strings with literal newlines instead of \n
+    // Fix unescaped control characters inside JSON strings (common AI error)
+    // Claude often returns multiline strings with literal newlines, tabs, etc.
     // We need to escape them properly
-    json = _escapeNewlinesInStrings(json);
-
-    // Fix unescaped tabs
-    json = json.replaceAll('\t', '\\t');
+    json = _escapeControlCharactersInStrings(json);
 
     return json;
   }
 
-  /// Escape literal newlines inside JSON string values
-  /// This handles the common case where AI returns:
-  /// "conceptNotes": "Line 1
-  /// Line 2"
-  /// Instead of:
-  /// "conceptNotes": "Line 1\nLine 2"
-  static String _escapeNewlinesInStrings(String json) {
+  /// Escape ALL control characters inside JSON string values
+  /// This handles common AI issues where literal control chars break JSON parsing:
+  /// - Newlines (\n)
+  /// - Carriage returns (\r)
+  /// - Tabs (\t)
+  /// - Form feeds (\f)
+  /// - Backspaces (\b)
+  /// - Other control characters (ASCII 0-31)
+  static String _escapeControlCharactersInStrings(String json) {
     final buffer = StringBuffer();
     bool insideString = false;
     bool escaped = false;
 
     for (int i = 0; i < json.length; i++) {
       final char = json[i];
+      final codeUnit = char.codeUnitAt(0);
 
       if (escaped) {
         buffer.write(char);
@@ -170,15 +170,36 @@ class AIValidation {
         continue;
       }
 
-      if (insideString && char == '\n') {
-        // Replace literal newline with escaped newline
-        buffer.write('\\n');
-        continue;
-      }
-
-      if (insideString && char == '\r') {
-        // Skip carriage returns (will be handled with \n)
-        continue;
+      // Handle control characters inside strings
+      if (insideString) {
+        if (char == '\n') {
+          buffer.write('\\n');
+          continue;
+        }
+        if (char == '\r') {
+          // Skip carriage returns (usually paired with \n)
+          continue;
+        }
+        if (char == '\t') {
+          buffer.write('\\t');
+          continue;
+        }
+        if (char == '\f') {
+          // Form feed
+          buffer.write('\\f');
+          continue;
+        }
+        if (char == '\b') {
+          // Backspace
+          buffer.write('\\b');
+          continue;
+        }
+        // Handle any other control characters (ASCII 0-31 except already handled)
+        if (codeUnit < 32) {
+          // Escape as Unicode: \u00XX
+          buffer.write('\\u${codeUnit.toRadixString(16).padLeft(4, '0')}');
+          continue;
+        }
       }
 
       buffer.write(char);
