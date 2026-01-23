@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import '../../providers/chat_provider.dart';
+import '../../screens/chat/chat_screen.dart';
 import '../../services/ai/claude_service.dart';
 import '../../services/rag_flashcard_service.dart';
 import '../../theme/app_theme.dart';
@@ -229,6 +232,42 @@ Take time to review the source material and practice applying this knowledge.
     }
   }
 
+  /// Navigate to AI Chat with the current concept as context
+  void _navigateToAIChat(BuildContext context) {
+    final concept = widget.flashcard['concept'] as String? ?? 'This concept';
+    final conceptNotes = widget.flashcard['conceptNotes'] as String? ?? '';
+
+    // Build context message to send to chat
+    final contextMessage = '''
+I need help understanding: "$concept"
+
+Here's what I know so far:
+$conceptNotes
+
+${_extendedExplanation != null ? 'Additional context:\n$_extendedExplanation' : ''}
+
+Can you explain this concept in a different way or help me understand it better?
+''';
+
+    // Get the provider before any async operations
+    final chatProvider = Provider.of<ChatProvider>(context, listen: false);
+
+    // Close the explain sheet first
+    Navigator.of(context).pop();
+
+    // Navigate to chat screen
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => const ChatScreen(),
+      ),
+    );
+
+    // Send the context message after a short delay to allow navigation
+    Future.delayed(const Duration(milliseconds: 300), () {
+      chatProvider.sendMessage(contextMessage);
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     return Column(
@@ -449,10 +488,7 @@ Take time to review the source material and practice applying this knowledge.
         // Ask AI Button
         Center(
           child: OutlinedButton.icon(
-            onPressed: () {
-              // TODO: Navigate to AI chat with this concept as context
-              Navigator.of(context).pop();
-            },
+            onPressed: () => _navigateToAIChat(context),
             icon: const Icon(Icons.chat_bubble_outline),
             label: const Text('Ask AI for more help'),
             style: OutlinedButton.styleFrom(
