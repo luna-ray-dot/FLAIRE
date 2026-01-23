@@ -16,13 +16,21 @@ class AIValidation {
   /// - Extra text before/after JSON
   /// - Malformed JSON with trailing commas
   /// - Missing brackets
+  /// - Unescaped newlines in strings (common AI error)
   static dynamic safeJsonParse(String response, {bool isArray = false}) {
     try {
       // Step 1: Clean the response
       String cleaned = _cleanJsonResponse(response);
 
+      print('   🔍 DEBUG: Attempting JSON parse after cleanup...');
+
       // Step 2: Try to parse
       final parsed = jsonDecode(cleaned);
+
+      print('   ✅ DEBUG: JSON parsed successfully!');
+      if (parsed is List) {
+        print('   📊 DEBUG: Parsed ${parsed.length} items');
+      }
 
       // Step 3: Validate expected type
       if (isArray && parsed is! List) {
@@ -37,6 +45,26 @@ class AIValidation {
       return parsed;
     } catch (e) {
       Logger.error('JSON parse error: $e');
+      print('   ❌ DEBUG: JSON parse FAILED: $e');
+
+      // Print more context for debugging
+      final cleanedForDebug = _cleanJsonResponse(response);
+      print('   📄 DEBUG: First 500 chars after cleanup:');
+      print(
+          '   ${cleanedForDebug.substring(0, cleanedForDebug.length > 500 ? 500 : cleanedForDebug.length)}');
+
+      // Try to identify the problem area
+      if (e.toString().contains('position')) {
+        final posMatch = RegExp(r'position (\d+)').firstMatch(e.toString());
+        if (posMatch != null) {
+          final pos = int.parse(posMatch.group(1)!);
+          final start = (pos - 50).clamp(0, cleanedForDebug.length);
+          final end = (pos + 50).clamp(0, cleanedForDebug.length);
+          print('   🔍 DEBUG: Error context around position $pos:');
+          print('   "${cleanedForDebug.substring(start, end)}"');
+        }
+      }
+
       Logger.error(
           'Response preview: ${response.substring(0, response.length > 200 ? 200 : response.length)}');
       return isArray ? [] : {};
@@ -99,10 +127,64 @@ class AIValidation {
       (match) => match.group(1)!,
     );
 
-    // Fix unescaped newlines in strings (common AI error)
-    // This is tricky - we need to be careful not to break valid JSON
+    // Fix unescaped newlines inside JSON strings (common AI error)
+    // Claude often returns multiline strings with literal newlines instead of \n
+    // We need to escape them properly
+    json = _escapeNewlinesInStrings(json);
+
+    // Fix unescaped tabs
+    json = json.replaceAll('\t', '\\t');
 
     return json;
+  }
+
+  /// Escape literal newlines inside JSON string values
+  /// This handles the common case where AI returns:
+  /// "conceptNotes": "Line 1
+  /// Line 2"
+  /// Instead of:
+  /// "conceptNotes": "Line 1\nLine 2"
+  static String _escapeNewlinesInStrings(String json) {
+    final buffer = StringBuffer();
+    bool insideString = false;
+    bool escaped = false;
+
+    for (int i = 0; i < json.length; i++) {
+      final char = json[i];
+
+      if (escaped) {
+        buffer.write(char);
+        escaped = false;
+        continue;
+      }
+
+      if (char == '\\') {
+        buffer.write(char);
+        escaped = true;
+        continue;
+      }
+
+      if (char == '"') {
+        insideString = !insideString;
+        buffer.write(char);
+        continue;
+      }
+
+      if (insideString && char == '\n') {
+        // Replace literal newline with escaped newline
+        buffer.write('\\n');
+        continue;
+      }
+
+      if (insideString && char == '\r') {
+        // Skip carriage returns (will be handled with \n)
+        continue;
+      }
+
+      buffer.write(char);
+    }
+
+    return buffer.toString();
   }
 
   /// Validate flashcard structure
