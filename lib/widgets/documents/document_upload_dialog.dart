@@ -6,6 +6,7 @@
 /// Features:
 /// - File picker integration (PDF, DOCX, TXT)
 /// - Real-time pipeline progress tracking
+/// - Flashcard generation settings (difficulty, quantity)
 /// - Error handling with retry option
 /// - Success feedback with flashcard count
 library;
@@ -18,6 +19,7 @@ import 'package:flaire/services/content_to_flashcard_pipeline_service.dart'
     as pipeline_service;
 import 'package:flaire/models/pipeline_progress.dart';
 import 'package:flaire/widgets/pipeline/pipeline_progress_widget.dart';
+import 'package:flaire/widgets/flashcards/flashcard_generation_settings.dart';
 import 'package:flaire/theme/app_theme.dart';
 import 'package:flaire/utils/logger.dart';
 
@@ -61,6 +63,10 @@ class _DocumentUploadDialogState extends State<DocumentUploadDialog> {
   Stream<PipelineProgress>? _progressStream;
   String? _errorMessage;
   Map<String, dynamic>? _result;
+
+  // Flashcard generation settings
+  FlashcardSettings _flashcardSettings = FlashcardSettings();
+  bool _showAdvancedSettings = false;
 
   late pipeline_service.ContentToFlashcardPipelineService _pipelineService;
 
@@ -259,6 +265,43 @@ class _DocumentUploadDialogState extends State<DocumentUploadDialog> {
         ),
 
         const SizedBox(height: 16),
+
+        // Flashcard Generation Settings (NotebookLM-style)
+        if (_selectedFile != null) ...[
+          InkWell(
+            onTap: () =>
+                setState(() => _showAdvancedSettings = !_showAdvancedSettings),
+            child: Row(
+              children: [
+                Icon(
+                  _showAdvancedSettings ? Icons.expand_less : Icons.expand_more,
+                  size: 20,
+                  color: AppTheme.primaryColor,
+                ),
+                const SizedBox(width: 4),
+                Text(
+                  'Flashcard Settings',
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: AppTheme.primaryColor,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          if (_showAdvancedSettings) ...[
+            const SizedBox(height: 12),
+            FlashcardGenerationSettings(
+              compact: true,
+              initialSettings: _flashcardSettings,
+              onSettingsChanged: (settings) {
+                setState(() => _flashcardSettings = settings);
+              },
+            ),
+          ],
+          const SizedBox(height: 16),
+        ],
 
         // Pipeline Info
         Text(
@@ -531,6 +574,7 @@ class _DocumentUploadDialogState extends State<DocumentUploadDialog> {
         courseId: widget.courseId,
         filePath: _selectedFile!.path,
         title: widget.courseTitle,
+        flashcardSettings: _flashcardSettings,
       );
 
       // Listen to stream for completion

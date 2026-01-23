@@ -3,6 +3,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import '../../models/flashcard.dart';
 import '../../core/events/app_event_bus.dart';
+import 'flashcard_explain_sheet.dart';
 
 /// Concept-Test Flashcard Widget for LEARN-THEN-TEST model
 ///
@@ -152,6 +153,29 @@ class _ConceptTestFlashcardState extends State<ConceptTestFlashcard>
     } catch (e) {
       debugPrint('Error adding to review queue: $e');
     }
+  }
+
+  /// Show the deep-dive Explain sheet (NotebookLM-style)
+  void _showExplainSheet() {
+    // Convert Flashcard model to Map for the explain sheet
+    final flashcardMap = {
+      'id': widget.flashcard.id,
+      'concept': widget.flashcard.concept,
+      'conceptNotes': widget.flashcard.conceptNotes,
+      'example': widget.flashcard.example,
+      'question': widget.flashcard.question,
+      'options': widget.flashcard.options,
+      'correctAnswer': widget.flashcard.correctAnswer,
+      'explanation': widget.flashcard.explanation,
+      'topic': widget.flashcard.topic,
+      'courseId': widget.flashcard.courseId,
+    };
+
+    FlashcardExplainSheet.show(
+      context: context,
+      flashcard: flashcardMap,
+      courseId: widget.flashcard.courseId,
+    );
   }
 
   @override
@@ -653,27 +677,51 @@ class _ConceptTestFlashcardState extends State<ConceptTestFlashcard>
 
                   const SizedBox(height: 24),
 
-                  // Next Button
-                  Center(
-                    child: ElevatedButton.icon(
-                      onPressed: widget.onNext,
-                      icon: const Icon(Icons.arrow_forward, size: 24),
-                      label: const Text(
-                        'Next Flashcard',
-                        style: TextStyle(
-                            fontSize: 18, fontWeight: FontWeight.bold),
-                      ),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: Colors.blue.shade700,
-                        foregroundColor: Colors.white,
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 48, vertical: 16),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(30),
+                  // Action Buttons Row (Explain + Next)
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      // Explain Deep Dive Button
+                      OutlinedButton.icon(
+                        onPressed: () => _showExplainSheet(),
+                        icon: const Icon(Icons.lightbulb_outline, size: 20),
+                        label: const Text(
+                          'Explain',
+                          style: TextStyle(
+                              fontSize: 16, fontWeight: FontWeight.w600),
                         ),
-                        elevation: 4,
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: Colors.amber.shade700,
+                          side: BorderSide(color: Colors.amber.shade700),
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 20, vertical: 14),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(30),
+                          ),
+                        ),
                       ),
-                    ),
+                      const SizedBox(width: 16),
+                      // Next Button
+                      ElevatedButton.icon(
+                        onPressed: widget.onNext,
+                        icon: const Icon(Icons.arrow_forward, size: 24),
+                        label: const Text(
+                          'Next Flashcard',
+                          style: TextStyle(
+                              fontSize: 18, fontWeight: FontWeight.bold),
+                        ),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: Colors.blue.shade700,
+                          foregroundColor: Colors.white,
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 32, vertical: 16),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(30),
+                          ),
+                          elevation: 4,
+                        ),
+                      ),
+                    ],
                   ),
                 ],
 

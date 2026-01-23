@@ -31,6 +31,7 @@ import '../services/smart_timetable_generator_service.dart';
 import '../services/daily_flashcard_scheduler_service.dart';
 import '../services/flashcard_queue_service.dart';
 import '../services/rag_flashcard_service.dart';
+import '../widgets/flashcards/flashcard_generation_settings.dart';
 import '../utils/logger.dart';
 
 /// Pipeline stage enumeration
@@ -202,6 +203,7 @@ class ContentToFlashcardPipelineService {
     String? courseDescription,
     StudyPreferences? userPreferences,
     int estimatedHoursPerWeek = 5,
+    FlashcardSettings? flashcardSettings,
   }) async {
     // Generate unique pipeline ID
     final pipelineId = '${userId}_${DateTime.now().millisecondsSinceEpoch}';
@@ -256,6 +258,7 @@ class ContentToFlashcardPipelineService {
         courseId: courseId,
         courseTitle: courseTitle,
         courseStructure: courseStructure,
+        flashcardSettings: flashcardSettings,
       );
       await _updatePipelineStatus(status);
 
@@ -504,6 +507,7 @@ class ContentToFlashcardPipelineService {
     required String courseId,
     required String courseTitle,
     required Map<String, dynamic> courseStructure,
+    FlashcardSettings? flashcardSettings,
   }) async {
     try {
       Logger.info('Starting flashcard generation stage');
@@ -533,19 +537,32 @@ class ContentToFlashcardPipelineService {
           final keyPoints = topic['keyPoints'] as List<dynamic>? ?? [];
           final subtopics = topic['subtopics'] as List<dynamic>? ?? [];
 
+          // Get difficulty from settings or default to medium
+          final difficulty = flashcardSettings?.difficulty.name ?? 'medium';
+
+          // Get quantity multiplier from settings (0.5 = fewer, 1.0 = normal, 1.5 = more, 2.0 = max)
+          final quantityMultiplier =
+              flashcardSettings?.quantity.multiplier ?? 1.0;
+
           // DYNAMIC FLASHCARD COUNT - Minimum 40, scales with complexity
           // No longer using static count of 5!
           final topicFlashcards = await _claude.generateFlashcardsFromTopic(
             topic: topicTitle,
             keyPoints: List<String>.from(keyPoints),
             context: chapterTitle,
+            difficulty: difficulty,
             // count is now calculated dynamically based on:
             // - Number of key points (8-10 cards per point)
             // - Number of subtopics (10 cards per subtopic)
             // - Topic complexity
+            // - User's quantity preference (multiplier applied in claude_service)
             // Minimum: 40 flashcards per topic
             subtopics: List<String>.from(subtopics),
             subtopicCount: subtopics.length,
+            // Pass multiplier as additionalContent hint
+            additionalContent: quantityMultiplier != 1.0
+                ? 'Quantity preference: ${(quantityMultiplier * 100).toInt()}% of normal'
+                : null,
           );
 
           // Save flashcards to Firestore with NEW CONCEPT-TEST structure + DIAGRAMS
@@ -886,6 +903,7 @@ class ContentToFlashcardPipelineService {
     required String courseId,
     required String filePath,
     required String title,
+    FlashcardSettings? flashcardSettings,
   }) async* {
     try {
       // Emit extracting stage
@@ -905,6 +923,7 @@ class ContentToFlashcardPipelineService {
           userId: userId,
           courseFile: file,
           courseTitle: title,
+          flashcardSettings: flashcardSettings,
         );
 
         // Emit analyzing stage
