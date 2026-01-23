@@ -47,6 +47,39 @@ class AIValidation {
       Logger.error('JSON parse error: $e');
       print('   ❌ DEBUG: JSON parse FAILED: $e');
 
+      // =====================================================================
+      // TRUNCATION RECOVERY: Try to salvage complete items from truncated JSON
+      // This handles cases where Claude's response was cut off due to token limits
+      // =====================================================================
+      if (isArray) {
+        print('   🔧 DEBUG: Attempting truncation recovery for array...');
+        try {
+          // Clean the response first (remove markdown, find JSON start)
+          String rawCleaned = response.trim();
+          rawCleaned = rawCleaned.replaceAll(RegExp(r'```json\s*'), '');
+          rawCleaned = rawCleaned.replaceAll(RegExp(r'```\s*'), '');
+
+          final arrayStart = rawCleaned.indexOf('[');
+          if (arrayStart >= 0) {
+            final truncatedArray = rawCleaned.substring(arrayStart);
+            // Apply fixes before recovery
+            final fixed = _fixCommonJsonErrors(truncatedArray);
+            final recovered = _recoverTruncatedArray(fixed);
+
+            if (recovered != '[]') {
+              final parsed = jsonDecode(recovered);
+              if (parsed is List && parsed.isNotEmpty) {
+                print(
+                    '   ✅ DEBUG: Truncation recovery SUCCESS! Recovered ${parsed.length} items');
+                return parsed;
+              }
+            }
+          }
+        } catch (recoveryError) {
+          print('   ❌ DEBUG: Truncation recovery failed: $recoveryError');
+        }
+      }
+
       // Print more context for debugging
       final cleanedForDebug = _cleanJsonResponse(response);
       print('   📄 DEBUG: First 500 chars after cleanup:');
@@ -108,6 +141,11 @@ class AIValidation {
             '   📄 First 200 chars: ${cleaned.substring(0, cleaned.length > 200 ? 200 : cleaned.length)}');
       } else {
         print('   ⚠️ WARNING: Could not find matching closing bracket');
+        // TRUNCATION RECOVERY: Try to salvage complete items from truncated array
+        if (isArray) {
+          cleaned = cleaned.substring(jsonStart);
+          cleaned = _recoverTruncatedArray(cleaned);
+        }
       }
     } else {
       print('   ⚠️ WARNING: No JSON start bracket found in response');
@@ -117,6 +155,104 @@ class AIValidation {
     cleaned = _fixCommonJsonErrors(cleaned);
 
     return cleaned;
+  }
+
+  /// Recover complete items from a truncated JSON array
+  /// When Claude's response is cut off mid-JSON due to token limits,
+  /// try to salvage the complete objects that were fully written
+  static String _recoverTruncatedArray(String truncatedArray) {
+    print('   🔧 DEBUG: Attempting truncated array recovery...');
+
+    // Find the last complete object by looking for },{ or }] pattern
+    // We need to find where the last COMPLETE object ends
+
+    int lastCompleteObjectEnd = -1;
+    int braceCount = 0;
+    int bracketCount = 0;
+    bool inString = false;
+    bool escaped = false;
+
+    for (int i = 0; i < truncatedArray.length; i++) {
+      final char = truncatedArray[i];
+
+      if (escaped) {
+        escaped = false;
+        continue;
+      }
+
+      if (char == '\\') {
+        escaped = true;
+        continue;
+      }
+
+      if (char == '"') {
+        inString = !inString;
+        continue;
+      }
+
+      if (inString) continue;
+
+      if (char == '[') {
+        bracketCount++;
+      } else if (char == ']') {
+        bracketCount--;
+      } else if (char == '{') {
+        braceCount++;
+      } else if (char == '}') {
+        braceCount--;
+        // If we just closed an object and we're at bracket level 1
+        // (inside the main array), this is a complete object
+        if (braceCount == 0 && bracketCount == 1) {
+          lastCompleteObjectEnd = i;
+        }
+      }
+    }
+
+    if (lastCompleteObjectEnd > 0) {
+      // Found a complete object - truncate after it and close the array
+      final recovered =
+          '${truncatedArray.substring(0, lastCompleteObjectEnd + 1)}]';
+      print(
+          '   ✅ DEBUG: Recovered ${_countObjects(recovered)} complete objects from truncated response');
+      return recovered;
+    }
+
+    print('   ❌ DEBUG: Could not recover any complete objects');
+    return '[]'; // Return empty array if no complete objects found
+  }
+
+  /// Count complete objects in a JSON array string
+  static int _countObjects(String jsonArray) {
+    int count = 0;
+    int braceCount = 0;
+    bool inString = false;
+    bool escaped = false;
+
+    for (int i = 0; i < jsonArray.length; i++) {
+      final char = jsonArray[i];
+
+      if (escaped) {
+        escaped = false;
+        continue;
+      }
+      if (char == '\\') {
+        escaped = true;
+        continue;
+      }
+      if (char == '"') {
+        inString = !inString;
+        continue;
+      }
+      if (inString) continue;
+
+      if (char == '{') {
+        braceCount++;
+      } else if (char == '}') {
+        braceCount--;
+        if (braceCount == 0) count++;
+      }
+    }
+    return count;
   }
 
   /// Fix common JSON formatting errors from AI

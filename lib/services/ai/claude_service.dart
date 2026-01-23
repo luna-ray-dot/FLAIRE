@@ -2387,20 +2387,56 @@ Make the variation creative but educationally sound.
 
   /// Calculate flashcard count based on content word count
   ///
-  /// Minimum 40 flashcards, scales up with content length
+  /// Intelligently scales flashcard count based on:
+  /// - Document length (word count)
+  /// - Model output capacity (Claude 3.5 Sonnet = 8192 tokens)
+  /// - Each detailed flashcard uses ~300-400 tokens
+  /// - Ensures quality over quantity
   int _calculateContentBasedCount(int wordCount) {
-    const int minimumFlashcards = 40;
+    // Get model's max output capacity
+    final maxTokens = _getModelMaxTokens();
 
-    // Base calculation: 1 flashcard per 20 words
-    final calculatedCount = (wordCount / 20).ceil();
+    // Estimate tokens per flashcard (detailed format with conceptNotes, examples, etc.)
+    const int tokensPerFlashcard = 350;
 
-    // Ensure minimum of 40
-    final result = calculatedCount > minimumFlashcards
-        ? calculatedCount
-        : minimumFlashcards;
+    // Calculate max flashcards that can fit in output (leave 10% buffer)
+    final maxFlashcardsByTokens =
+        ((maxTokens * 0.9) / tokensPerFlashcard).floor();
 
-    // Cap at 150 for practical batch processing
-    return result > 150 ? 150 : result;
+    // Content-based scaling: 1 flashcard per 150 words (quality-focused)
+    // Short docs (< 1000 words): ~6-7 cards
+    // Medium docs (1000-3000 words): 7-20 cards
+    // Long docs (3000-10000 words): 20-67 cards
+    // Very long docs (> 10000 words): use batching
+    final contentBasedCount = (wordCount / 150).ceil();
+
+    // Apply reasonable bounds
+    const int minimumFlashcards = 5; // Even tiny docs get some cards
+    const int idealMaximum = 25; // Sweet spot for single API call quality
+
+    // Start with content-based count
+    int result = contentBasedCount;
+
+    // Apply minimum
+    if (result < minimumFlashcards) {
+      result = minimumFlashcards;
+    }
+
+    // Cap at model's token capacity
+    if (result > maxFlashcardsByTokens) {
+      result = maxFlashcardsByTokens;
+    }
+
+    // For single-call generation (not batched), cap at ideal maximum
+    // This ensures each flashcard gets enough attention from the model
+    if (result > idealMaximum) {
+      result = idealMaximum;
+    }
+
+    Logger.info('📊 Dynamic flashcard count: $result (wordCount: $wordCount, '
+        'contentBased: $contentBasedCount, maxByTokens: $maxFlashcardsByTokens)');
+
+    return result;
   }
 
   /// Extract key points from content for batch processing
