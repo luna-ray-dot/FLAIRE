@@ -1423,6 +1423,66 @@ Return ONLY valid JSON (no markdown):
     }
   }
 
+  /// Get difficulty-specific prompt instructions
+  ///
+  /// Returns detailed instructions for the AI based on the selected difficulty level
+  /// to ensure flashcards match the user's learning needs.
+  String _getDifficultyInstructions(String difficulty) {
+    switch (difficulty.toLowerCase()) {
+      case 'easy':
+        return '''
+• Use SIMPLE vocabulary and short sentences
+• Focus on BASIC definitions and fundamental concepts
+• Questions should test RECALL and RECOGNITION
+• Provide OBVIOUS correct answers with clearly wrong distractors
+• Examples should be FAMILIAR and everyday scenarios
+• ConceptNotes should be INTRODUCTORY level (assume no prior knowledge)
+• Avoid technical jargon - explain terms in plain language
+• Questions like: "What is...?", "Which of these is...?", "The definition of X is..."
+''';
+      case 'medium':
+        return '''
+• Use MODERATE complexity vocabulary appropriate for the subject
+• Cover both fundamentals AND applications
+• Questions should test UNDERSTANDING and APPLICATION
+• Correct answers require THINKING - distractors should be plausible
+• Examples should show real-world applications
+• ConceptNotes should build on basics and introduce relationships
+• Include some technical terminology with explanations
+• Questions like: "Why does...?", "What happens when...?", "Which approach would...?"
+''';
+      case 'hard':
+        return '''
+• Use ADVANCED vocabulary and complex sentence structures
+• Focus on ANALYSIS, SYNTHESIS, and EVALUATION
+• Questions should require CRITICAL THINKING and problem-solving
+• All options must be HIGHLY PLAUSIBLE - test deep understanding
+• Examples should be CHALLENGING edge cases or complex scenarios
+• ConceptNotes should assume prior knowledge and explore nuances
+• Use full technical terminology expected at advanced level
+• Questions like: "Analyze why...", "Compare and contrast...", "What would happen if...", "Which is the BEST approach when..."
+• Include questions about exceptions, edge cases, and trade-offs
+''';
+      case 'mixed':
+        return '''
+• Create a BALANCED MIX of difficulty levels:
+  - 30% Easy: Basic definitions and recall questions
+  - 40% Medium: Application and understanding questions  
+  - 30% Hard: Analysis and critical thinking questions
+• Vary vocabulary complexity throughout
+• Include both simple recall AND complex analysis
+• Mix everyday examples with challenging scenarios
+• This ensures comprehensive learning from basics to mastery
+''';
+      default:
+        return '''
+• Use MODERATE complexity appropriate for the subject
+• Balance recall questions with application questions
+• Provide plausible distractors that require thinking
+''';
+    }
+  }
+
   /// Calculate dynamic flashcard count based on topic complexity
   ///
   /// Ensures comprehensive coverage with minimum 40 flashcards per topic
@@ -1536,6 +1596,9 @@ Key Points to Cover:
 $keyPointsFormatted
 
 Difficulty Level: $difficulty
+
+🎯 DIFFICULTY-SPECIFIC REQUIREMENTS:
+${_getDifficultyInstructions(difficulty)}
 
 CRITICAL FORMAT REQUIREMENTS:
 - FRONT = Concept notes for READING and LEARNING (3-4 sentences minimum)
@@ -1773,11 +1836,14 @@ $keyPointsFormatted
 $subtopicsFormatted
 $existingConceptsNote
 
+🎯 DIFFICULTY: $difficulty
+${_getDifficultyInstructions(difficulty)}
+
 REQUIREMENTS:
 1. Each flashcard MUST be UNIQUE - no duplicate concepts
 2. Focus specifically on: $focusArea
 3. Ensure COMPREHENSIVE coverage - user should understand EVERY aspect
-4. Difficulty level: $difficulty
+4. STRICTLY follow the difficulty guidelines above
 5. Include diagram prompts for concepts that benefit from visual explanation
 
 FLASHCARD FORMAT (LEARN-THEN-TEST WITH DIAGRAMS):
@@ -1951,6 +2017,9 @@ TASK: Create EXACTLY $dynamicCount exceptional flashcards from the SOURCE MATERI
 
 Title: $title
 Difficulty: $difficulty
+
+🎯 DIFFICULTY-SPECIFIC REQUIREMENTS:
+${_getDifficultyInstructions(difficulty)}
 
 ═══════════════════════════════════════════════════════════════════
 ⚠️ CRITICAL OUTPUT FORMAT REQUIREMENT ⚠️
