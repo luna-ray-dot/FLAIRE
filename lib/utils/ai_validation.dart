@@ -51,18 +51,38 @@ class AIValidation {
     cleaned = cleaned.replaceAll(RegExp(r'```json\s*'), '');
     cleaned = cleaned.replaceAll(RegExp(r'```\s*'), '');
 
-    // Find JSON boundaries
-    final jsonStart = cleaned.indexOf(cleaned.contains('[') &&
-            (cleaned.indexOf('[') < cleaned.indexOf('{') ||
-                !cleaned.contains('{'))
-        ? '['
-        : '{');
-    final isArray = jsonStart >= 0 && cleaned[jsonStart] == '[';
-    final jsonEnd =
-        isArray ? cleaned.lastIndexOf(']') + 1 : cleaned.lastIndexOf('}') + 1;
+    // Find JSON boundaries - look for first [ or { (whichever comes first)
+    final arrayStart = cleaned.indexOf('[');
+    final objectStart = cleaned.indexOf('{');
 
-    if (jsonStart >= 0 && jsonEnd > jsonStart) {
-      cleaned = cleaned.substring(jsonStart, jsonEnd);
+    int jsonStart = -1;
+    bool isArray = false;
+
+    if (arrayStart >= 0 && (objectStart < 0 || arrayStart < objectStart)) {
+      jsonStart = arrayStart;
+      isArray = true;
+    } else if (objectStart >= 0) {
+      jsonStart = objectStart;
+      isArray = false;
+    }
+
+    if (jsonStart >= 0) {
+      // Find matching closing bracket
+      final jsonEnd =
+          isArray ? cleaned.lastIndexOf(']') + 1 : cleaned.lastIndexOf('}') + 1;
+
+      if (jsonEnd > jsonStart) {
+        cleaned = cleaned.substring(jsonStart, jsonEnd);
+        print(
+            '   🔍 DEBUG: Extracted JSON from position $jsonStart to $jsonEnd');
+        print('   📏 Extracted length: ${cleaned.length} characters');
+        print(
+            '   📄 First 200 chars: ${cleaned.substring(0, cleaned.length > 200 ? 200 : cleaned.length)}');
+      } else {
+        print('   ⚠️ WARNING: Could not find matching closing bracket');
+      }
+    } else {
+      print('   ⚠️ WARNING: No JSON start bracket found in response');
     }
 
     // Fix common JSON errors

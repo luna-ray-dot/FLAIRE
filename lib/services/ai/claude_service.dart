@@ -1861,6 +1861,15 @@ Title: $title
 Difficulty: $difficulty
 
 ═══════════════════════════════════════════════════════════════════
+⚠️ CRITICAL OUTPUT FORMAT REQUIREMENT ⚠️
+═══════════════════════════════════════════════════════════════════
+YOU MUST OUTPUT ONLY VALID JSON ARRAY. 
+NO INTRODUCTORY TEXT. NO EXPLANATIONS. NO MARKDOWN.
+START YOUR RESPONSE WITH [ AND END WITH ]
+DO NOT WRITE "Here are the flashcards" OR ANY OTHER TEXT.
+ONLY THE RAW JSON ARRAY.
+═══════════════════════════════════════════════════════════════════
+
 FLASHCARD FORMAT - EACH CARD MUST BE COMPREHENSIVE:
 ═══════════════════════════════════════════════════════════════════
 
@@ -1972,6 +1981,9 @@ QUALITY > QUANTITY:
 It is BETTER to return fewer exceptional cards than many mediocre ones.
 If you can only make $dynamicCount truly excellent cards, do that.
 ═══════════════════════════════════════════════════════════════════
+
+⚠️ REMINDER: OUTPUT ONLY THE JSON ARRAY. NO TEXT BEFORE OR AFTER. ⚠️
+START WITH [ and END WITH ]
 
 Create exactly $dynamicCount exceptional, deep-learning flashcards now.
 ''';
