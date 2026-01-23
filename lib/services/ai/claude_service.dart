@@ -7,6 +7,7 @@ import '../../utils/logger.dart';
 import '../../utils/ai_validation.dart';
 import '../input_sanitization_service.dart';
 import '../rate_limiting_service.dart';
+import '../rag_flashcard_service.dart';
 
 /// Claude Sonnet 4.5 Service - Primary AI Core for FLAIRE
 ///
@@ -31,12 +32,54 @@ class ClaudeService {
   final InputSanitizationService _sanitizer = InputSanitizationService();
   final RateLimitingService _rateLimiter = RateLimitingService();
 
+  // RAG Service for semantic retrieval (NotebookLM-style)
+  final RAGFlashcardService _ragService = RAGFlashcardService();
+
   // Current user ID for rate limiting (set externally)
   String? currentUserId;
 
   ClaudeService({
     http.Client? client,
   }) : _client = client ?? http.Client();
+
+  /// Initialize RAG service for semantic retrieval
+  ///
+  /// Call this once at app startup with Gemini API key
+  Future<void> initializeRAG({String? geminiApiKey}) async {
+    await _ragService.initialize(geminiApiKey: geminiApiKey);
+  }
+
+  /// Check if RAG is available
+  bool get isRAGAvailable => _ragService.isInitialized;
+
+  /// Index a document for RAG-enhanced flashcard generation
+  ///
+  /// Call this when a document is uploaded to enable semantic search
+  Future<bool> indexDocumentForRAG({
+    required String content,
+    required String documentId,
+    required String documentName,
+    void Function(int progress, String status)? onProgress,
+  }) async {
+    if (!_ragService.isInitialized) {
+      Logger.warning('RAG service not initialized - cannot index document');
+      return false;
+    }
+
+    final result = await _ragService.indexDocument(
+      content: content,
+      documentId: documentId,
+      documentName: documentName,
+      onProgress: onProgress,
+    );
+
+    return result.success;
+  }
+
+  /// Delete document index when course/document is deleted
+  Future<void> deleteDocumentIndex(String documentId) async {
+    await _ragService.deleteDocumentIndex(documentId);
+  }
 
   /// Chat with Claude 3.5 Sonnet (200K context, 8K output)
   ///
@@ -1777,6 +1820,7 @@ Generate EXACTLY $count flashcards focused on: $focusArea
   /// Generate flashcards from raw content/notes with DYNAMIC COUNT
   ///
   /// ✅ ANTI-HALLUCINATION: Uses grounded context and validation
+  /// ✅ RAG-ENHANCED: Uses semantic retrieval when documentId provided
   /// Analyzes content and creates flashcards automatically
   /// Minimum 40 flashcards, scales based on content length
   Future<List<Map<String, dynamic>>> generateFlashcardsFromContent({
@@ -1784,6 +1828,8 @@ Generate EXACTLY $count flashcards focused on: $focusArea
     required String title,
     int? count, // Now optional - will be calculated if not provided
     String difficulty = 'medium',
+    String? documentId, // Optional: for RAG-enhanced generation
+    bool useRAG = true, // Enable/disable RAG pipeline
   }) async {
     // SECURITY: Rate limiting check for flashcard generation
     if (currentUserId != null) {
@@ -1807,15 +1853,61 @@ Generate EXACTLY $count flashcards focused on: $focusArea
       Logger.info(
           'Generating $dynamicCount flashcards for content: $title ($wordCount words)');
 
+      // =========================================================================
+      // 🔍 RAG ENHANCEMENT: Use semantic retrieval for large documents
+      // =========================================================================
+      String effectiveContent = content;
+      bool ragUsed = false;
+
+      if (useRAG && documentId != null && _ragService.isInitialized) {
+        Logger.info(
+            '🔍 Using RAG-enhanced generation for document: $documentId');
+
+        try {
+          // Check if document is indexed, if not, index it
+          final isIndexed = await _ragService.isDocumentIndexed(documentId);
+          if (!isIndexed) {
+            Logger.info('   📄 Indexing document for RAG...');
+            await _ragService.indexDocument(
+              content: content,
+              documentId: documentId,
+              documentName: title,
+            );
+          }
+
+          // Retrieve relevant context using semantic search
+          final ragContext = await _ragService.getGenerationContext(
+            topic: title,
+            documentId: documentId,
+            topK: 15, // Get top 15 most relevant chunks
+            minScore: 0.5,
+          );
+
+          if (ragContext.success && ragContext.hasSufficientContext) {
+            // Use RAG-retrieved context instead of full document
+            effectiveContent = ragContext.contextText;
+            ragUsed = true;
+            Logger.info(
+                '   ✅ RAG context retrieved: ${ragContext.chunkCount} chunks');
+          } else {
+            Logger.info('   ⚠️ Insufficient RAG context, using full document');
+          }
+        } catch (e) {
+          Logger.warning(
+              '   ⚠️ RAG retrieval failed, falling back to full document: $e');
+        }
+      }
+
       // For large counts, generate in batches
       if (dynamicCount > 25) {
         // Extract key points from content for batch generation
-        final extractedKeyPoints =
-            await _extractKeyPointsFromContent(content, title);
+        final extractedKeyPoints = await _extractKeyPointsFromContent(
+            ragUsed ? effectiveContent : content, title);
         return await _generateFlashcardsInBatches(
           topic: title,
           keyPoints: extractedKeyPoints,
-          context: 'From uploaded content',
+          context:
+              ragUsed ? 'From RAG-enhanced content' : 'From uploaded content',
           totalCount: dynamicCount,
           difficulty: difficulty,
           subtopics: null,

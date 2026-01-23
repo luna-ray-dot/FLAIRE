@@ -21,6 +21,8 @@ import 'services/mobile_first_service.dart';
 import 'services/user_session_service.dart';
 import 'services/background/background_service_manager.dart';
 import 'services/user_notification_listener.dart';
+import 'services/rag_flashcard_service.dart';
+import 'config/ai_config.dart';
 import 'utils/logger.dart';
 import 'main.dart' show globalNavigatorKey; // Import global navigator key
 
@@ -213,6 +215,17 @@ class _AppInitializerState extends State<AppInitializer> {
     if (!mounted) return;
     Logger.info('🚀 Initializing Background Service Manager...');
     await BackgroundServiceManager().initialize();
+
+    // Initialize RAG Flashcard Service for NotebookLM-style semantic retrieval
+    if (!mounted) return;
+    Logger.info('🧠 Initializing RAG Flashcard Service...');
+    try {
+      final geminiKey = AIConfig.geminiAPIKey;
+      await RAGFlashcardService().initialize(geminiApiKey: geminiKey);
+      Logger.info('✅ RAG Flashcard Service initialized');
+    } catch (e) {
+      Logger.warning('⚠️ RAG Service initialization failed (non-blocking): $e');
+    }
   }
 
   Future<void> _initializeProviders() async {
@@ -365,20 +378,21 @@ class _AppNavigatorState extends State<AppNavigator> {
   /// Run duplicate course cleanup on app start
   Future<void> _runDuplicateCourseCleanup(String userId) async {
     try {
-      final duplicateCount = 
+      final duplicateCount =
           await DuplicateCourseCleanup.countDuplicateMyDocuments(userId);
-      
+
       if (duplicateCount > 1) {
-        debugPrint('🚨 Found $duplicateCount duplicate courses - cleaning up...');
-        
+        debugPrint(
+            '🚨 Found $duplicateCount duplicate courses - cleaning up...');
+
         await DuplicateCourseCleanup.cleanupDuplicateMyDocuments(
           userId: userId,
         );
-        
+
         await DuplicateCourseCleanup.cleanupEmptyCourses(
           userId: userId,
         );
-        
+
         debugPrint('✅ Duplicate course cleanup complete');
       }
     } catch (e) {

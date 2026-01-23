@@ -15,6 +15,7 @@
 /// - Rollback on failures
 /// - Analytics and reporting
 /// - AUTO-GENERATED DIAGRAMS for visual learning
+/// - RAG-ENHANCED flashcard generation (NotebookLM-style)
 library;
 
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -29,6 +30,7 @@ import '../models/pipeline_progress.dart';
 import '../services/smart_timetable_generator_service.dart';
 import '../services/daily_flashcard_scheduler_service.dart';
 import '../services/flashcard_queue_service.dart';
+import '../services/rag_flashcard_service.dart';
 import '../utils/logger.dart';
 
 /// Pipeline stage enumeration
@@ -168,6 +170,7 @@ class ContentToFlashcardPipelineService {
   final DailyFlashcardSchedulerService _scheduler =
       DailyFlashcardSchedulerService();
   final FlashcardQueueService _queueService = FlashcardQueueService();
+  final RAGFlashcardService _ragService = RAGFlashcardService();
 
   /// Collection names
   static const String _pipelineStatusCollection = 'content_pipeline_status';
@@ -387,6 +390,38 @@ class ContentToFlashcardPipelineService {
         'wordCount: ${result.wordCount}',
       );
 
+      // =========================================================================
+      // 🔍 RAG ENHANCEMENT: Index document for semantic retrieval
+      // =========================================================================
+      String? documentId;
+      if (_ragService.isInitialized) {
+        try {
+          documentId = 'doc_${status.pipelineId}';
+          Logger.info('📄 Indexing document for RAG: $documentId');
+
+          final indexResult = await _ragService.indexDocument(
+            content: result.text,
+            documentId: documentId,
+            documentName:
+                status.metadata['courseTitle'] as String? ?? 'Untitled',
+            onProgress: (progress, progressStatus) {
+              Logger.debug('   RAG indexing: $progress% - $progressStatus');
+            },
+          );
+
+          if (indexResult.success) {
+            Logger.info(
+                '   ✅ RAG indexing complete: ${indexResult.chunkCount} chunks');
+          } else {
+            Logger.warning('   ⚠️ RAG indexing failed: ${indexResult.error}');
+            documentId = null;
+          }
+        } catch (e) {
+          Logger.warning('   ⚠️ RAG indexing error: $e');
+          documentId = null;
+        }
+      }
+
       return status.copyWith(
         currentStage: PipelineStage.extracting,
         progressPercentage: 20.0,
@@ -396,6 +431,7 @@ class ContentToFlashcardPipelineService {
           'extractedText': result.text,
           'wordCount': result.wordCount,
           'characterCount': result.characterCount,
+          'ragDocumentId': documentId, // Store for flashcard generation
         },
       );
     } catch (e, stackTrace) {
