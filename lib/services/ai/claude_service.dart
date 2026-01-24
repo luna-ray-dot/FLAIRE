@@ -2246,7 +2246,8 @@ Create exactly $dynamicCount exceptional, deep-learning flashcards now.
         prompt,
         systemPrompt: systemPrompt,
         temperature: 0.5, // Lower for more factual output
-        maxTokens: 8000, // Maximum output for comprehensive flashcards
+        maxTokens:
+            16000, // ✅ DOUBLED - Claude Sonnet 4 supports up to 16k output tokens
       );
       print('   ✅ DEBUG: chat() returned successfully');
 
@@ -2274,17 +2275,38 @@ Create exactly $dynamicCount exceptional, deep-learning flashcards now.
         return [];
       }
 
-      // Validate and enforce quality
+      // ✅ TIERED VALIDATION: Detect if response was truncated
+      // If truncated and recovered, use LENIENT validation (30 quality, 0.25 grounding)
+      // If complete response, use STRICT validation (50 quality, 0.4 grounding)
+      final expectedCards = count ?? 15;
+      final recoveredCards = parsed.length;
+      final wasTruncated = recoveredCards < expectedCards * 0.8 ||
+          response.length > 50000; // Over 50k chars likely truncated
+
+      if (wasTruncated) {
+        print(
+            '   ⚠️ Response was truncated (got $recoveredCards/$expectedCards cards), using LENIENT validation');
+        print(
+            '   📊 Quality threshold: 30 (vs 50), Grounding threshold: 0.25 (vs 0.4)');
+      }
+
+      // Validate and enforce quality with tiered thresholds
       final validated = AIValidation.validateFlashcards(parsed);
-      final quality =
-          AIValidation.enforceQualityThreshold(validated, minScore: 50);
+      final quality = AIValidation.enforceQualityThreshold(
+        validated,
+        minScore: wasTruncated
+            ? 30
+            : 50, // LENIENT for truncated, STRICT for complete
+      );
 
       // ✅ NOTEBOOKLM-STYLE VERIFICATION LOOP
       // Verify each flashcard against source content and discard hallucinations
       final verified = AIValidation.verifyAndFilterFlashcards(
         quality,
         content,
-        minGroundingScore: 0.4,
+        minGroundingScore: wasTruncated
+            ? 0.25
+            : 0.4, // LENIENT for truncated, STRICT for complete
         logDiscarded: true,
       );
 
@@ -2296,6 +2318,12 @@ Create exactly $dynamicCount exceptional, deep-learning flashcards now.
       } else {
         Logger.info(
             '✅ All ${verified.length} flashcards verified against source');
+      }
+
+      // Final success message with context
+      if (wasTruncated && verified.isNotEmpty) {
+        Logger.info(
+            '✅ Recovered ${verified.length} usable flashcards from truncated response (better than 0!)');
       }
 
       return verified;

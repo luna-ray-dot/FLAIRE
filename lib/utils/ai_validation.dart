@@ -1274,12 +1274,55 @@ class AIValidation {
         quality.add(card);
       } else {
         belowThreshold++;
+        // Enhanced logging to see WHY cards fail
+        print('   ⚠️ Card FAILED quality check: "${card['concept']}"');
+        print('      Score: $score/$minScore');
+
+        // Identify missing/weak fields
+        final issues = <String>[];
+        final notes = card['conceptNotes'] as String? ?? '';
+        final notesSentences = notes
+            .split(RegExp(r'[.!?]'))
+            .where((s) => s.trim().isNotEmpty)
+            .length;
+        if (notesSentences < 8)
+          issues.add(
+              'conceptNotes too short ($notesSentences sentences, need 8+)');
+        if (notes.length < 600)
+          issues
+              .add('conceptNotes too brief (${notes.length} chars, need 600+)');
+
+        final examples = card['examples'];
+        if (examples == null || (examples is List && examples.length < 3)) {
+          issues.add(
+              'missing examples (need 3, got ${examples is List ? examples.length : 0})');
+        }
+
+        final visualCue = card['visualCue'] as String? ?? '';
+        if (visualCue.isEmpty) issues.add('missing visualCue (-5 points)');
+
+        final memoryHook = card['memoryHook'] as String? ?? '';
+        if (memoryHook.isEmpty) issues.add('missing memoryHook (-5 points)');
+
+        final explanation = card['explanation'] as String? ?? '';
+        final explanationSentences = explanation
+            .split(RegExp(r'[.!?]'))
+            .where((s) => s.trim().isNotEmpty)
+            .length;
+        if (explanationSentences < 8)
+          issues.add(
+              'explanation too short ($explanationSentences sentences, need 8+)');
+
+        print('      Missing/Weak: ${issues.join(', ')}');
+
         Logger.warning(
             'Flashcard "${card['concept']}" scored $score (below $minScore threshold)');
       }
     }
 
     if (belowThreshold > 0) {
+      print(
+          '   📊 Quality Filter: ${quality.length}/${flashcards.length} passed ($belowThreshold below threshold)');
       Logger.info('Filtered out $belowThreshold low-quality flashcards');
     }
 

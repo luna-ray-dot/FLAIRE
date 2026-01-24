@@ -1340,16 +1340,19 @@ class DocumentToStudyPipelineService {
   // ==========================================================================
 
   /// Number of flashcards to generate per lesson
-  /// Reduced from 80 to 25 for better performance and reasonable coverage
-  /// For a 30-lesson course, this creates ~750 total flashcards (vs 2400 before)
-  static const int _flashcardsPerLesson = 25;
+  /// ✅ OPTIMIZED: Reduced from 25 → 15 to prevent Claude token truncation
+  /// - 15 cards * ~1500 chars = 22,500 chars ≈ 7,500 tokens (well under 16k limit)
+  /// - Ensures complete, high-quality flashcards without truncation
+  /// - Better than 0 flashcards from truncated 25-card requests!
+  /// For a 30-lesson course, this creates ~450 total flashcards (high quality)
+  static const int _flashcardsPerLesson = 15;
 
   /// Percentage of flashcards that should have diagrams
   ///
   /// STRICT POLICY: keep visuals extremely rare.
   /// - Target ~1% overall, and only when genuinely needed.
-  /// - With 25 flashcards/lesson this is usually 0, occasionally 1.
-  /// - For 25 flashcards/lesson × 30 lessons = 750 cards × 1% = ~8 diagrams total.
+  /// - With 15 flashcards/lesson this is usually 0, occasionally 1.
+  /// - For 15 flashcards/lesson × 30 lessons = 450 cards × 1% = ~5 diagrams total.
   static const double _diagramPercentage = 0.01;
 
   // ==========================================================================
