@@ -885,8 +885,61 @@ class _CourseManagementScreenState extends State<CourseManagementScreen>
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Delete Course'),
-        content:
-            Text('Are you sure you want to delete "${course.subjectName}"?'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Are you sure you want to delete "${course.subjectName}"?',
+              style: const TextStyle(fontWeight: FontWeight.bold),
+            ),
+            const SizedBox(height: 16),
+            const Text(
+              'This will permanently delete:',
+              style: TextStyle(fontSize: 13),
+            ),
+            const SizedBox(height: 8),
+            ...[
+              '• All lessons and chapters',
+              '• All flashcards and study materials',
+              '• All timetables and schedules',
+              '• All exams and submissions',
+              '• All progress and analytics',
+              '• All bookmarks and notes',
+              '• All notifications',
+            ].map((item) => Padding(
+                  padding: const EdgeInsets.only(left: 8, bottom: 4),
+                  child: Text(
+                    item,
+                    style: const TextStyle(fontSize: 12),
+                  ),
+                )),
+            const SizedBox(height: 12),
+            Container(
+              padding: const EdgeInsets.all(8),
+              decoration: BoxDecoration(
+                color: Colors.red.withOpacity(0.1),
+                borderRadius: BorderRadius.circular(4),
+              ),
+              child: const Row(
+                children: [
+                  Icon(Icons.warning, color: Colors.red, size: 16),
+                  SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'This action cannot be undone!',
+                      style: TextStyle(
+                        color: Colors.red,
+                        fontSize: 12,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context),
@@ -895,25 +948,60 @@ class _CourseManagementScreenState extends State<CourseManagementScreen>
           ElevatedButton(
             onPressed: () async {
               Navigator.pop(context);
+
+              // Show progress indicator
+              if (context.mounted) {
+                showDialog(
+                  context: context,
+                  barrierDismissible: false,
+                  builder: (context) => const Center(
+                    child: Card(
+                      child: Padding(
+                        padding: EdgeInsets.all(24),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            CircularProgressIndicator(),
+                            SizedBox(height: 16),
+                            Text('Deleting course and all related data...'),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                );
+              }
+
               try {
                 await _adaptiveProvider.deleteCourse(course.id);
                 await _loadCourses();
+
                 if (context.mounted) {
+                  Navigator.of(context).pop(); // Close progress dialog
                   ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                        content: Text('Course deleted successfully')),
+                    SnackBar(
+                      content: Text(
+                          '✅ "${course.subjectName}" and all related data deleted successfully'),
+                      backgroundColor: Colors.green,
+                      duration: const Duration(seconds: 3),
+                    ),
                   );
                 }
               } catch (e) {
                 if (context.mounted) {
+                  Navigator.of(context).pop(); // Close progress dialog
                   ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(content: Text('Error deleting course: $e')),
+                    SnackBar(
+                      content: Text('Error deleting course: $e'),
+                      backgroundColor: Colors.red,
+                      duration: const Duration(seconds: 4),
+                    ),
                   );
                 }
               }
             },
             style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
-            child: const Text('Delete'),
+            child: const Text('Delete Permanently'),
           ),
         ],
       ),

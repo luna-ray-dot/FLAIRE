@@ -1637,19 +1637,30 @@ Output JSON:
       {'name': 'flashcards', 'field': 'subjectId'},
       {'name': 'flashcards', 'field': 'courseId'}, // Also delete by courseId
       {'name': 'adaptive_flashcards', 'field': 'subjectId'},
+      {'name': 'adaptive_flashcards', 'field': 'courseId'},
       {'name': 'userProgress', 'field': 'subjectId'},
+      {'name': 'userProgress', 'field': 'courseId'},
       {'name': 'timetables', 'field': 'subjectId'},
       {'name': 'timetables', 'field': 'courseId'}, // Also delete by courseId
       {'name': 'scheduled_flashcard_notifications', 'field': 'subjectId'},
+      {'name': 'scheduled_flashcard_notifications', 'field': 'courseId'},
       {'name': 'daily_content', 'field': 'subjectId'},
+      {'name': 'daily_content', 'field': 'courseId'},
       {'name': 'study_sessions', 'field': 'subjectId'},
+      {'name': 'study_sessions', 'field': 'courseId'},
       {'name': 'daily_flashcard_queue', 'field': 'subjectId'},
+      {'name': 'daily_flashcard_queue', 'field': 'courseId'},
       {'name': 'daily_queue_sessions', 'field': 'subjectId'},
+      {'name': 'daily_queue_sessions', 'field': 'courseId'},
       {'name': 'spaced_repetition', 'field': 'subjectId'},
+      {'name': 'spaced_repetition', 'field': 'courseId'},
       {'name': 'weak_spot_progress', 'field': 'subjectId'},
+      {'name': 'weak_spot_progress', 'field': 'courseId'},
       {'name': 'exam_submissions', 'field': 'subjectId'},
+      {'name': 'exam_submissions', 'field': 'courseId'},
       // Course-specific collections
       {'name': 'exams', 'field': 'courseId'},
+      {'name': 'exams', 'field': 'subjectId'}, // Also check subjectId
       {'name': 'lessons', 'field': 'courseId'}, // CRITICAL: lessons data
       {'name': 'chapters', 'field': 'courseId'}, // CRITICAL: chapter data
       {'name': 'contents', 'field': 'courseId'}, // CRITICAL: content data
@@ -1671,14 +1682,18 @@ Output JSON:
       {'name': 'reviews', 'field': 'courseId'}, // Also by courseId
       // AI/Analytics data
       {'name': 'adaptation_history', 'field': 'subjectId'},
+      {'name': 'adaptation_history', 'field': 'courseId'},
       {'name': 'performance_analytics', 'field': 'subjectId'},
+      {'name': 'performance_analytics', 'field': 'courseId'},
       {'name': 'ai_generated_content', 'field': 'courseId'},
       // Proctoring and exam data
       {'name': 'proctoring_data', 'field': 'courseId'},
       {'name': 'exam_proctoring_events', 'field': 'courseId'},
       // Weak spot detection
       {'name': 'weak_spots', 'field': 'subjectId'},
+      {'name': 'weak_spots', 'field': 'courseId'},
       {'name': 'weak_spot_analysis', 'field': 'subjectId'},
+      {'name': 'weak_spot_analysis', 'field': 'courseId'},
       // Gamification data
       {'name': 'xp_events', 'field': 'subjectId'},
       {'name': 'xp_events', 'field': 'courseId'}, // Also by courseId
@@ -1688,6 +1703,9 @@ Output JSON:
       // Queue and scheduling
       {'name': 'flashcard_queue', 'field': 'courseId'},
       {'name': 'review_queue', 'field': 'courseId'},
+      // Push notifications
+      {'name': 'pushNotifications', 'field': 'subjectId'},
+      {'name': 'pushNotifications', 'field': 'courseId'},
     ];
 
     for (final collection in collections) {
@@ -1959,26 +1977,43 @@ Output JSON:
     String courseId,
   ) async {
     try {
-      final notificationsQuery = await _firestore
+      // Delete by subjectId (legacy field name)
+      final notificationsQuery1 = await _firestore
           .collection('pushNotifications')
           .where('userId', isEqualTo: userId)
           .where('subjectId', isEqualTo: courseId)
           .where('isDelivered', isEqualTo: false)
           .get();
 
-      if (notificationsQuery.docs.isEmpty) {
+      // Delete by courseId (new field name)
+      final notificationsQuery2 = await _firestore
+          .collection('pushNotifications')
+          .where('userId', isEqualTo: userId)
+          .where('courseId', isEqualTo: courseId)
+          .where('isDelivered', isEqualTo: false)
+          .get();
+
+      final allDocs = [
+        ...notificationsQuery1.docs,
+        ...notificationsQuery2.docs,
+      ];
+
+      if (allDocs.isEmpty) {
         return;
       }
 
+      // Remove duplicates (in case a doc has both fields)
+      final uniqueDocs = {for (var doc in allDocs) doc.id: doc}.values.toList();
+
       final batch = _firestore.batch();
-      for (final doc in notificationsQuery.docs) {
+      for (final doc in uniqueDocs) {
         batch.delete(doc.reference);
       }
 
       await batch.commit();
 
       Logger.adaptive(
-        '✅ Cancelled ${notificationsQuery.docs.length} push notifications',
+        '✅ Cancelled ${uniqueDocs.length} push notifications',
       );
     } catch (e, stackTrace) {
       Logger.error(
