@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 import 'package:http/http.dart' as http;
+import 'package:http/io_client.dart';
 import '../../config/ai_config.dart';
 import '../../utils/error_handler.dart';
 import '../../utils/logger.dart';
@@ -40,8 +42,18 @@ class ClaudeService {
 
   ClaudeService({
     http.Client? client,
-  }) : _client = client ?? http.Client() {
+  }) : _client = client ?? _createHttpClient() {
     _validateModelConfiguration();
+  }
+
+  /// Create HTTP client with extended timeout for long-running API calls
+  static http.Client _createHttpClient() {
+    final httpClient = HttpClient();
+    // Set connection timeout to 5 minutes for Claude API calls
+    httpClient.connectionTimeout = const Duration(minutes: 5);
+    // Set idle timeout to 5 minutes
+    httpClient.idleTimeout = const Duration(minutes: 5);
+    return IOClient(httpClient);
   }
 
   /// Validate Claude model configuration at startup
