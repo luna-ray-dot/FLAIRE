@@ -170,7 +170,10 @@ service cloud.firestore {
       
       // ✅ FIX: Review queue subcollection (flashcards due for review)
       match /review_queue/{queueId} {
+        // Allow read/write for user's own review queue items
         allow read, write: if isAuthenticated() && request.auth.uid == userId;
+        // ✅ FIX: Allow list queries with filters (for .where('courseId', ...) queries)
+        allow list: if isAuthenticated() && request.auth.uid == userId;
       }
     }
     
@@ -2544,6 +2547,9 @@ service cloud.firestore {
     match /pushNotifications/{notificationId} {
       // Users can read their own push notification settings
       allow read: if isAuthenticated() && resource.data.userId == request.auth.uid;
+      
+      // ✅ FIX: Allow list queries (for complex .where() queries with userId, subjectId, courseId, isDelivered)
+      allow list: if isAuthenticated();
       
       // Users can create/update their own push notification settings
       allow create, update: if isAuthenticated() && request.resource.data.userId == request.auth.uid;
