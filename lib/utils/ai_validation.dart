@@ -1285,12 +1285,14 @@ class AIValidation {
             .split(RegExp(r'[.!?]'))
             .where((s) => s.trim().isNotEmpty)
             .length;
-        if (notesSentences < 8)
+        if (notesSentences < 8) {
           issues.add(
               'conceptNotes too short ($notesSentences sentences, need 8+)');
-        if (notes.length < 600)
+        }
+        if (notes.length < 600) {
           issues
               .add('conceptNotes too brief (${notes.length} chars, need 600+)');
+        }
 
         final examples = card['examples'];
         if (examples == null || (examples is List && examples.length < 3)) {
@@ -1309,9 +1311,10 @@ class AIValidation {
             .split(RegExp(r'[.!?]'))
             .where((s) => s.trim().isNotEmpty)
             .length;
-        if (explanationSentences < 8)
+        if (explanationSentences < 8) {
           issues.add(
               'explanation too short ($explanationSentences sentences, need 8+)');
+        }
 
         print('      Missing/Weak: ${issues.join(', ')}');
 
