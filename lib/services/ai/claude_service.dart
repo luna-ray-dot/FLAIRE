@@ -726,7 +726,8 @@ Respond with ONLY the JSON object.''';
             },
             body: jsonEncode(requestBody),
           )
-          .timeout(const Duration(seconds: 60));
+          .timeout(
+              const Duration(minutes: 3)); // Increased for flashcard generation
 
       if (response.statusCode == 200) {
         Logger.info('✅ Vertex AI request successful');
@@ -830,7 +831,8 @@ Respond with ONLY the JSON object.''';
                 if (systemPrompt != null) 'system': systemPrompt,
               }),
             )
-            .timeout(Duration(seconds: 60)); // Add timeout
+            .timeout(
+                Duration(minutes: 3)); // Increased for complex generation tasks
 
         print(
             '   📡 DEBUG: Received response - Status: ${response.statusCode}');

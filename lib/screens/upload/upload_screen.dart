@@ -38,6 +38,7 @@ class _UploadScreenState extends State<UploadScreen> {
   final List<UploadedFile> _uploadedFiles = [];
   final Map<String, String> _fileSubjects = {};
   bool _isProcessing = false;
+  bool _isCancelled = false; // Track cancellation state
   late DocumentService _documentService;
   List<String> _availableSubjects = [];
 
@@ -463,6 +464,9 @@ class _UploadScreenState extends State<UploadScreen> {
 
       if (authProvider.user == null) return;
 
+      // Reset cancellation state
+      setState(() => _isCancelled = false);
+
       // Show processing dialog with progress
       _showPipelineProgressDialog();
 
@@ -474,11 +478,24 @@ class _UploadScreenState extends State<UploadScreen> {
         await _processWithSimpleMode(authProvider.user!.id);
       }
 
+      // Check if cancelled before showing success
+      if (_isCancelled) {
+        Logger.info('Processing cancelled by user');
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Processing cancelled'),
+              backgroundColor: Colors.orange,
+            ),
+          );
+        }
+        return;
+      }
+
       // Update study provider with new subjects
       await studyProvider.fetchSubjects(userId: authProvider.user!.id);
 
       if (mounted) {
-        Navigator.of(context).pop(); // Close processing dialog
         setState(() => _isProcessing = false);
 
         // Show background processing notification for large files
@@ -496,7 +513,6 @@ class _UploadScreenState extends State<UploadScreen> {
     } catch (e) {
       Logger.error('Error processing files: $e');
       if (mounted) {
-        Navigator.of(context).pop(); // Close processing dialog
         setState(() => _isProcessing = false);
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
@@ -695,6 +711,18 @@ class _UploadScreenState extends State<UploadScreen> {
                           ),
                       textAlign: TextAlign.center,
                     ),
+                    const SizedBox(height: 24),
+                    TextButton.icon(
+                      onPressed: () {
+                        setState(() => _isCancelled = true);
+                        Navigator.of(context).pop(); // Close dialog
+                      },
+                      icon: const Icon(Icons.cancel_outlined),
+                      label: const Text('Cancel'),
+                      style: TextButton.styleFrom(
+                        foregroundColor: Theme.of(context).colorScheme.error,
+                      ),
+                    ),
                   ],
                 ),
               ),
@@ -712,6 +740,12 @@ class _UploadScreenState extends State<UploadScreen> {
       final pipelineService = integrationService.pipelineService;
 
       for (final file in _uploadedFiles) {
+        // Check if cancelled before processing each file
+        if (_isCancelled) {
+          Logger.info('Processing cancelled by user');
+          return;
+        }
+
         final subjectName = _fileSubjects[file.name] ?? 'General';
 
         // Create temp file from bytes
@@ -725,7 +759,7 @@ class _UploadScreenState extends State<UploadScreen> {
           _pipelineProgressValue = 0.1;
         });
 
-        // Run unified pipeline
+        // Run unified pipeline with cancellation check
         final result = await pipelineService.processDocumentToStudy(
           userId: userId,
           documentFile: tempFile,
@@ -733,6 +767,10 @@ class _UploadScreenState extends State<UploadScreen> {
           examSubject: subjectName,
           studyHoursPerDay: _studyHoursPerDay,
           onProgress: (progress, stage) {
+            // Check for cancellation during progress updates
+            if (_isCancelled) {
+              throw Exception('Processing cancelled by user');
+            }
             if (mounted) {
               setState(() {
                 _pipelineProgressValue = progress;
@@ -745,6 +783,12 @@ class _UploadScreenState extends State<UploadScreen> {
         // Clean up temp file
         if (await tempFile.exists()) {
           await tempFile.delete();
+        }
+
+        // Check if cancelled after processing
+        if (_isCancelled) {
+          Logger.info('Processing cancelled after file completion');
+          return;
         }
 
         if (result.success) {
@@ -777,11 +821,15 @@ class _UploadScreenState extends State<UploadScreen> {
         }
       }
 
-      // Show final success dialog
-      if (mounted) {
+      // Show final success dialog only if not cancelled
+      if (mounted && !_isCancelled) {
         _showPipelineSuccessDialog();
       }
     } catch (e) {
+      if (e.toString().contains('cancelled')) {
+        Logger.info('Processing cancelled: $e');
+        return;
+      }
       Logger.error('Error in unified pipeline: $e');
       rethrow;
     }
@@ -793,6 +841,12 @@ class _UploadScreenState extends State<UploadScreen> {
     int totalFlashcards = 0;
 
     for (final file in _uploadedFiles) {
+      // Check if cancelled before processing each file
+      if (_isCancelled) {
+        Logger.info('Simple mode processing cancelled by user');
+        return;
+      }
+
       final subjectName = _fileSubjects[file.name] ?? 'General';
 
       // Create or get subject
@@ -827,7 +881,8 @@ class _UploadScreenState extends State<UploadScreen> {
       }
     }
 
-    if (mounted) {
+    // Only show success message if not cancelled
+    if (mounted && !_isCancelled) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
