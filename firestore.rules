@@ -167,6 +167,11 @@ service cloud.firestore {
       match /emotions/{emotionId} {
         allow read, write: if isAuthenticated() && request.auth.uid == userId;
       }
+      
+      // ✅ FIX: Review queue subcollection (flashcards due for review)
+      match /review_queue/{queueId} {
+        allow read, write: if isAuthenticated() && request.auth.uid == userId;
+      }
     }
     
     // Student profiles
@@ -255,7 +260,10 @@ service cloud.firestore {
     // Study sessions
     // ✅ UPDATED: Allow queries by subjectId for user's own sessions
     match /study_sessions/{sessionId} {
+      // Allow reading individual documents
       allow read: if isAuthenticated() && resource.data.userId == request.auth.uid;
+      // ✅ FIX: Allow list queries (required for .where() queries)
+      allow list: if isAuthenticated() && request.query.limit <= 100;
       allow update, delete: if isOwner(resource.data.userId);
       allow create: if isCreatingOwnResource();
     }
@@ -2529,6 +2537,18 @@ service cloud.firestore {
       allow delete: if isAuthenticated() && resource.data.userId == request.auth.uid;
     }
     
+    // ✅ FIX: Push notifications collection (FCM tokens and settings)
+    match /pushNotifications/{notificationId} {
+      // Users can read their own push notification settings
+      allow read: if isAuthenticated() && resource.data.userId == request.auth.uid;
+      
+      // Users can create/update their own push notification settings
+      allow create, update: if isAuthenticated() && request.resource.data.userId == request.auth.uid;
+      
+      // Users can delete their own push notification settings
+      allow delete: if isAuthenticated() && resource.data.userId == request.auth.uid;
+    }
+    
     // ============================================================================
     // USER PROFILES (SOCIAL SYSTEM)
     // ============================================================================
@@ -2594,6 +2614,8 @@ service cloud.firestore {
     // Daily flashcard queue - users can only access their own queued flashcards
     match /daily_flashcard_queue/{queueId} {
       allow read: if isAuthenticated() && resource.data.userId == request.auth.uid;
+      // ✅ FIX: Allow list queries (required for .where() queries)
+      allow list: if isAuthenticated() && request.query.limit <= 100;
       allow create: if isAuthenticated() && request.resource.data.userId == request.auth.uid;
       allow update, delete: if isAuthenticated() && resource.data.userId == request.auth.uid;
     }

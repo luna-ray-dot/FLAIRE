@@ -40,7 +40,30 @@ class ClaudeService {
 
   ClaudeService({
     http.Client? client,
-  }) : _client = client ?? http.Client();
+  }) : _client = client ?? http.Client() {
+    _validateModelConfiguration();
+  }
+
+  /// Validate Claude model configuration at startup
+  void _validateModelConfiguration() {
+    const validModels = [
+      'claude-sonnet-4-20250514', // Latest Sonnet 4.5 (verified Jan 2026)
+      'claude-3-5-sonnet-20240620', // Deprecated
+      'claude-3-opus-20240229', // Deprecated
+      'claude-3-sonnet-20240229', // Deprecated
+      'claude-3-haiku-20240307', // Deprecated
+    ];
+
+    if (!validModels.contains(AIConfig.claudeModel)) {
+      Logger.warning(
+          '⚠️ WARNING: Claude model "${AIConfig.claudeModel}" may not be available.\n'
+          '   Recommended: claude-sonnet-4-20250514 (latest)\n'
+          '   Valid models: ${validModels.join(", ")}\n'
+          '   Please update lib/config/ai_config.dart if you encounter errors.');
+    } else {
+      Logger.info('✅ Claude model validated: ${AIConfig.claudeModel}');
+    }
+  }
 
   /// Initialize RAG service for semantic retrieval
   ///
@@ -611,15 +634,17 @@ Respond with ONLY the JSON object.''';
   /// Get maximum output tokens for current model
   int _getModelMaxTokens() {
     switch (AIConfig.claudeModel) {
+      case 'claude-sonnet-4-20250514':
+        return 8192; // Claude Sonnet 4.5 limit (latest)
       case 'claude-3-haiku-20240307':
-        return 4096; // Claude 3 Haiku limit
+        return 4096; // Claude 3 Haiku limit (deprecated)
       case 'claude-3-5-sonnet-20241022':
       case 'claude-3-5-sonnet-20240620':
-        return 8192; // Claude 3.5 Sonnet limit
+        return 8192; // Claude 3.5 Sonnet limit (deprecated)
       case 'claude-3-opus-20240229':
-        return 4096; // Claude 3 Opus limit
+        return 4096; // Claude 3 Opus limit (deprecated)
       default:
-        return 4096; // Conservative fallback
+        return 8192; // Assume latest model limits
     }
   }
 
@@ -850,9 +875,32 @@ Respond with ONLY the JSON object.''';
         // Other errors or final attempt failed
         print('   ❌ DEBUG: API error - Status: ${response.statusCode}');
         print('   📄 Error response: ${response.body}');
+
         final error = jsonDecode(response.body);
+        final errorMessage =
+            error['error']['message'] ?? 'Unknown error occurred';
+        final errorType = error['error']['type'] ?? 'unknown_error';
+
+        // Special handling for model not found error
+        if (response.statusCode == 404 && errorType == 'not_found_error') {
+          print('   ⚠️ DEBUG: Model not found error detected');
+          print(
+              '   💡 Suggestion: Update AIConfig.claudeModel to a valid model name');
+          print(
+              '   📋 Recommended: claude-sonnet-4-20250514 (latest, verified working)');
+          print(
+              '   📋 Valid models: claude-sonnet-4-20250514 (only this is currently available)');
+
+          throw ClaudeException(
+            'Model not available: $errorMessage\n'
+            'Please update lib/config/ai_config.dart to use a valid Claude model.\n'
+            'Recommended: claude-sonnet-4-20250514 (verified working as of Jan 2026)',
+            statusCode: response.statusCode,
+          );
+        }
+
         throw ClaudeException(
-          error['error']['message'] ?? 'Unknown error occurred',
+          errorMessage,
           statusCode: response.statusCode,
         );
       } catch (e) {
