@@ -156,7 +156,8 @@ class _FlashcardSessionScreenState extends State<FlashcardSessionScreen> {
       backends.add(GeminiBackend(apiKey: geminiKey));
     }
 
-    final claudeKey = EnvironmentConfig.claudeApiKey;
+    // OpenAI GPT-4o backend (ClaudeBackend uses OpenAI API)
+    final claudeKey = EnvironmentConfig.openAIApiKey;
     if (claudeKey.isNotEmpty) {
       backends.add(ClaudeBackend(apiKey: claudeKey));
     }

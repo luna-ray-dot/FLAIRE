@@ -274,7 +274,7 @@ AI Response: $responseContent
       List<DiagramNecessityResult> results;
 
       // Use the best available analysis method
-      if (EnvironmentConfig.claudeApiKey.isNotEmpty) {
+      if (EnvironmentConfig.openAIApiKey.isNotEmpty) {
         final claudeService = ClaudeService();
         EmbeddingService? embeddingService;
 

@@ -444,8 +444,8 @@ AI Response: $responseContent
       List<DiagramNecessityResult> results;
 
       // Try to use the best available analysis method
-      if (EnvironmentConfig.claudeApiKey.isNotEmpty) {
-        // Full intelligence with LLM
+      if (EnvironmentConfig.openAIApiKey.isNotEmpty) {
+        // Full intelligence with LLM (OpenAI GPT-4o)
         final claudeService = ClaudeService();
         EmbeddingService? embeddingService;
 

@@ -782,7 +782,7 @@ Return ONLY valid JSON (no markdown):
       List<DiagramNecessityResult> results;
 
       // 🧠 TRY FULL INTELLIGENCE MODE (LLM + Embeddings + Heuristics)
-      if (EnvironmentConfig.claudeApiKey.isNotEmpty) {
+      if (EnvironmentConfig.openAIApiKey.isNotEmpty) {
         Logger.info(
             '🧠 Using FULL INTELLIGENCE mode (LLM + Embeddings + Heuristics)...');
 

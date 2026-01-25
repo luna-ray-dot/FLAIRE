@@ -1425,13 +1425,13 @@ class DocumentToStudyPipelineService {
         );
       }
 
-      // 🧠 Generate flashcards using Claude AI for HIGH QUALITY
+      // 🧠 Generate flashcards using OpenAI GPT-4o for HIGH QUALITY
       // This produces comprehensive concept-test flashcards with deep understanding
       List<Map<String, dynamic>> flashcardsData;
 
-      if (EnvironmentConfig.claudeApiKey.isNotEmpty) {
+      if (EnvironmentConfig.openAIApiKey.isNotEmpty) {
         print(
-            '   🧠 Generating $_flashcardsPerLesson flashcards with CLAUDE AI...');
+            '   🧠 Generating $_flashcardsPerLesson flashcards with OpenAI GPT-4o...');
         print(
             '   📚 Using enhanced prompt for deep conceptual understanding...');
         print('   🔍 DEBUG: About to call ClaudeService...');
@@ -1501,8 +1501,8 @@ class DocumentToStudyPipelineService {
           embeddingService.initialize(EnvironmentConfig.geminiApiKey);
         }
 
-        // Try FULL INTELLIGENCE mode with LLM (Claude) for PERFECT accuracy
-        if (EnvironmentConfig.claudeApiKey.isNotEmpty) {
+        // Try FULL INTELLIGENCE mode with LLM (OpenAI GPT-4o) for PERFECT accuracy
+        if (EnvironmentConfig.openAIApiKey.isNotEmpty) {
           print(
               '   🧠 Using FULL INTELLIGENCE mode (LLM + Embeddings + Heuristics)...');
           print(

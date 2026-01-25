@@ -423,14 +423,14 @@ class ServiceRegistry {
     //    - Cost: $10/1M input, $30/1M output tokens
     // =========================================================================
 
-    // 1. Claude backend (PRIMARY - if API key available)
-    final claudeApiKey = EnvironmentConfig.claudeApiKey;
+    // 1. OpenAI GPT-4o backend (PRIMARY - ClaudeBackend uses OpenAI API)
+    final claudeApiKey = EnvironmentConfig.openAIApiKey;
     if (claudeApiKey.isNotEmpty) {
       backends.add(ClaudeBackend(apiKey: claudeApiKey));
-      debugPrint('✅ Claude Sonnet 4.5 initialized as PRIMARY AI core');
+      debugPrint('✅ OpenAI GPT-4o initialized as PRIMARY AI core');
     } else {
       debugPrint(
-          '⚠️ Claude API key not found - add CLAUDE_API_KEY to .env.development');
+          '⚠️ OpenAI API key not found - add OPENAI_API_KEY to .env.development');
     }
 
     // 2. Gemini backend (MEDIA - if API key available)
