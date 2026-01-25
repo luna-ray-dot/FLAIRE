@@ -4,18 +4,18 @@ import '../../config/ai_config.dart';
 import '../../core/result/result.dart';
 import 'ai_backend.dart';
 
-/// Claude backend for creative and empathetic AI tasks
-/// Leverages Anthropic's Claude Sonnet 4.5 for nuanced conversations
+/// OpenAI backend for creative and empathetic AI tasks
+/// Note: File named "claude_backend.dart" for compatibility but uses OpenAI API
+/// Leverages OpenAI's GPT-4o for nuanced conversations
 class ClaudeBackend implements AIBackend {
   ClaudeBackend({
     required String apiKey,
     Dio? dio,
   }) : _dio = dio ??
             Dio(BaseOptions(
-              baseUrl: AIConfig.claudeBaseUrl,
+              baseUrl: AIConfig.openAIBaseUrl,
               headers: {
-                'x-api-key': apiKey,
-                'anthropic-version': AIConfig.claudeVersion,
+                'Authorization': 'Bearer $apiKey',
                 'Content-Type': 'application/json',
               },
               connectTimeout: const Duration(seconds: 30),
@@ -40,124 +40,53 @@ class ClaudeBackend implements AIBackend {
         return Result.error('No messages provided');
       }
 
-      final model = requestBody['model'] as String? ??
-          AIConfig.claudeModel; // claude-sonnet-4-20250514
+      final model =
+          requestBody['model'] as String? ?? AIConfig.openAIModel; // gpt-4o
       final maxTokens = requestBody['max_tokens'] as int? ?? 4096;
       final temperature =
           (requestBody['temperature'] as num?)?.toDouble() ?? 0.7;
 
-      // Convert OpenAI-style messages to Claude format
-      final claudeMessages = _convertMessages(messages);
-      if (claudeMessages.isEmpty) {
-        return Result.error('No valid messages to send');
-      }
-
-      // Extract system message if present
-      String? systemMessage;
-      for (final msg in messages) {
-        if (msg is Map<String, dynamic> && msg['role'] == 'system') {
-          systemMessage = msg['content'] as String?;
-          break;
-        }
-      }
-
-      // Build request payload
+      // Build request payload (OpenAI format is already correct)
       final payload = {
         'model': model,
         'max_tokens': maxTokens,
         'temperature': temperature,
-        'messages': claudeMessages,
-        if (systemMessage != null) 'system': systemMessage,
+        'messages': messages,
       };
 
       // Make API request
-      final response = await _dio.post('/messages', data: payload);
+      final response = await _dio.post('/chat/completions', data: payload);
 
-      // Extract response
+      // Response is already in OpenAI format
       final data = response.data as Map<String, dynamic>;
-      final content = data['content'] as List<dynamic>? ?? [];
 
-      if (content.isEmpty) {
-        return Result.error('Empty response from Claude');
+      // Validate response
+      final choices = data['choices'] as List<dynamic>?;
+      if (choices == null || choices.isEmpty) {
+        return Result.error('Empty response from OpenAI');
       }
 
-      // Extract text from content blocks
-      final textContent = content
-          .where((block) =>
-              block is Map<String, dynamic> && block['type'] == 'text')
-          .map((block) => (block as Map<String, dynamic>)['text'] as String)
-          .join('\n');
+      // Add backend identifier
+      data['backend'] = 'claude'; // Keep name for compatibility
 
-      if (textContent.isEmpty) {
-        return Result.error('No text content in Claude response');
-      }
-
-      // Convert to OpenAI-compatible format
-      final usage = data['usage'] as Map<String, dynamic>? ?? {};
-      return Result.success({
-        'choices': [
-          {
-            'message': {
-              'role': 'assistant',
-              'content': textContent,
-            },
-            'finish_reason': data['stop_reason'] ?? 'stop',
-            'index': 0,
-          }
-        ],
-        'usage': {
-          'prompt_tokens': usage['input_tokens'] ?? 0,
-          'completion_tokens': usage['output_tokens'] ?? 0,
-          'total_tokens':
-              (usage['input_tokens'] ?? 0) + (usage['output_tokens'] ?? 0),
-        },
-        'model': model,
-        'backend': 'claude',
-      });
+      return Result.success(data);
     } on DioException catch (e) {
-      debugPrint('Claude API error: ${e.response?.data ?? e.message}');
+      debugPrint('OpenAI API error: ${e.response?.data ?? e.message}');
       return Result.error(
-          'Claude API error: ${e.response?.data?['error']?['message'] ?? e.message}');
+          'OpenAI API error: ${e.response?.data?['error']?['message'] ?? e.message}');
     } catch (e, stackTrace) {
-      debugPrint('Claude backend error: $e\n$stackTrace');
-      return Result.error('Claude error: ${e.toString()}');
+      debugPrint('OpenAI backend error: $e\n$stackTrace');
+      return Result.error('OpenAI error: ${e.toString()}');
     }
-  }
-
-  /// Convert OpenAI-style messages to Claude format
-  List<Map<String, dynamic>> _convertMessages(List<dynamic> messages) {
-    final claudeMessages = <Map<String, dynamic>>[];
-
-    for (final msg in messages) {
-      if (msg is! Map<String, dynamic>) continue;
-
-      final role = msg['role'] as String? ?? 'user';
-      final content = msg['content'] as String? ?? '';
-
-      // Skip system messages (handled separately)
-      if (role == 'system') continue;
-
-      // Map assistant role
-      final claudeRole = role == 'assistant' ? 'assistant' : 'user';
-
-      if (content.isNotEmpty) {
-        claudeMessages.add({
-          'role': claudeRole,
-          'content': content,
-        });
-      }
-    }
-
-    return claudeMessages;
   }
 
   /// Get model capabilities
   Map<String, dynamic> getCapabilities() {
     return {
-      'multimodal': false,
-      'vision': false,
-      'maxContextTokens': 200000, // Claude 3.5 Sonnet context window
-      'maxOutputTokens': 8192,
+      'multimodal': true,
+      'vision': true,
+      'maxContextTokens': 128000, // GPT-4o context window
+      'maxOutputTokens': 16384,
       'supportedTasks': [
         'creative_writing',
         'tutoring',
@@ -165,12 +94,14 @@ class ClaudeBackend implements AIBackend {
         'detailed_explanations',
         'long_context_analysis',
         'code_generation',
+        'vision_analysis',
       ],
       'strengths': [
         'Nuanced understanding',
         'Long-form content',
         'Empathetic responses',
         'Technical accuracy',
+        'Vision capabilities',
       ],
       'costTier': 'medium',
     };

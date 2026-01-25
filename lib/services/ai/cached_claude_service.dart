@@ -7,9 +7,11 @@ import '../../core/cache/enhanced_cache_service.dart';
 import '../../utils/logger.dart';
 import '../../utils/error_handler.dart';
 
-/// Enhanced Claude Service with intelligent caching and error handling
+/// Enhanced OpenAI Service with intelligent caching and error handling
 ///
-/// Enterprise-grade wrapper around ClaudeService that adds:
+/// Note: File named "cached_claude_service.dart" for compatibility but uses OpenAI API
+///
+/// Enterprise-grade wrapper around ClaudeService (which uses OpenAI) that adds:
 /// - Response caching for repeated identical requests
 /// - Request deduplication (concurrent requests return same future)
 /// - Configurable cache TTL per request type
@@ -65,7 +67,7 @@ class CachedClaudeService {
     return '${prefix}_$digest';
   }
 
-  /// Chat with Claude Sonnet 4.5 with caching and automatic retry
+  /// Chat with OpenAI GPT-4o with caching and automatic retry
   ///
   /// Caches responses for identical prompts to reduce API costs.
   /// Use [forceRefresh] to bypass cache and get a fresh response.
@@ -81,12 +83,14 @@ class CachedClaudeService {
   }) async {
     // SECURITY: Sanitize user input against prompt injection
     final sanitizedMessage = _sanitizer.sanitizeForAI(message);
-    final sanitizedContext = context != null ? _sanitizer.sanitizeForAI(context) : null;
-    
+    final sanitizedContext =
+        context != null ? _sanitizer.sanitizeForAI(context) : null;
+
     if (sanitizedMessage != message) {
-      Logger.warning('CachedClaudeService: User input was sanitized for security');
+      Logger.warning(
+          'CachedClaudeService: User input was sanitized for security');
     }
-    
+
     // Generate cache key (use sanitized values for consistency)
     final cacheKey = _generateCacheKey('chat', {
       'message': sanitizedMessage,

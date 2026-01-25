@@ -11,7 +11,9 @@ import '../input_sanitization_service.dart';
 import '../rate_limiting_service.dart';
 import '../rag_flashcard_service.dart';
 
-/// Claude Sonnet 4.5 Service - Primary AI Core for FLAIRE
+/// OpenAI GPT-4o Service - Primary AI Core for FLAIRE
+///
+/// Note: File named "claude_service.dart" for compatibility but uses OpenAI API
 ///
 /// Handles:
 /// - Chat conversations with streaming support
@@ -21,7 +23,7 @@ import '../rag_flashcard_service.dart';
 /// - Timetable generation
 /// - Educational content creation
 ///
-/// Claude Sonnet 4.5 is optimized for:
+/// OpenAI GPT-4o is optimized for:
 /// - Complex reasoning and problem-solving
 /// - Educational content generation
 /// - Long-form content analysis
@@ -49,31 +51,30 @@ class ClaudeService {
   /// Create HTTP client with extended timeout for long-running API calls
   static http.Client _createHttpClient() {
     final httpClient = HttpClient();
-    // Set connection timeout to 5 minutes for Claude API calls
+    // Set connection timeout to 5 minutes for OpenAI API calls
     httpClient.connectionTimeout = const Duration(minutes: 5);
     // Set idle timeout to 5 minutes
     httpClient.idleTimeout = const Duration(minutes: 5);
     return IOClient(httpClient);
   }
 
-  /// Validate Claude model configuration at startup
+  /// Validate OpenAI model configuration at startup
   void _validateModelConfiguration() {
     const validModels = [
-      'claude-sonnet-4-20250514', // Latest Sonnet 4.5 (verified Jan 2026)
-      'claude-3-5-sonnet-20240620', // Deprecated
-      'claude-3-opus-20240229', // Deprecated
-      'claude-3-sonnet-20240229', // Deprecated
-      'claude-3-haiku-20240307', // Deprecated
+      'gpt-4o', // Latest GPT-4o (primary)
+      'gpt-4o-mini', // Cost-optimized version
+      'gpt-4-turbo', // Alternative
+      'gpt-4', // Stable version
     ];
 
-    if (!validModels.contains(AIConfig.claudeModel)) {
+    if (!validModels.contains(AIConfig.openAIModel)) {
       Logger.warning(
-          '⚠️ WARNING: Claude model "${AIConfig.claudeModel}" may not be available.\n'
-          '   Recommended: claude-sonnet-4-20250514 (latest)\n'
+          '⚠️ WARNING: OpenAI model "${AIConfig.openAIModel}" may not be available.\n'
+          '   Recommended: gpt-4o (latest)\n'
           '   Valid models: ${validModels.join(", ")}\n'
           '   Please update lib/config/ai_config.dart if you encounter errors.');
     } else {
-      Logger.info('✅ Claude model validated: ${AIConfig.claudeModel}');
+      Logger.info('✅ OpenAI model validated: ${AIConfig.openAIModel}');
     }
   }
 
@@ -116,7 +117,7 @@ class ClaudeService {
     await _ragService.deleteDocumentIndex(documentId);
   }
 
-  /// Chat with Claude 3.5 Sonnet (200K context, 8K output)
+  /// Chat with OpenAI GPT-4o (128K context, 16K output)
   ///
   /// Returns AI-generated response as plain text
   /// User input is automatically sanitized against prompt injection
@@ -231,23 +232,31 @@ class ClaudeService {
         'content': message,
       });
 
+      // Convert to OpenAI format with system message
+      final openAIMessages = <Map<String, String>>[];
+      if (systemPrompt != null) {
+        openAIMessages.add({
+          'role': 'system',
+          'content': systemPrompt,
+        });
+      }
+      openAIMessages.addAll(messages);
+
       final request = http.Request(
         'POST',
-        Uri.parse('${AIConfig.claudeBaseUrl}/messages'),
+        Uri.parse('${AIConfig.openAIBaseUrl}/chat/completions'),
       );
 
       request.headers.addAll({
-        'x-api-key': AIConfig.claudeAPIKey,
-        'anthropic-version': AIConfig.claudeVersion,
-        'content-type': 'application/json',
+        'Authorization': 'Bearer ${AIConfig.openAIKey}',
+        'Content-Type': 'application/json',
       });
 
       request.body = jsonEncode({
-        'model': AIConfig.claudeModel,
+        'model': AIConfig.openAIModel,
         'max_tokens': maxTokens,
         'temperature': temperature,
-        'messages': messages,
-        if (systemPrompt != null) 'system': systemPrompt,
+        'messages': openAIMessages,
         'stream': true,
       });
 
@@ -269,10 +278,11 @@ class ClaudeService {
 
             try {
               final json = jsonDecode(data);
-              if (json['type'] == 'content_block_delta') {
-                final delta = json['delta'];
-                if (delta['type'] == 'text_delta') {
-                  yield delta['text'] as String;
+              final choices = json['choices'] as List?;
+              if (choices != null && choices.isNotEmpty) {
+                final delta = choices[0]['delta'];
+                if (delta != null && delta['content'] != null) {
+                  yield delta['content'] as String;
                 }
               }
             } catch (e) {
@@ -598,7 +608,7 @@ Respond with ONLY the JSON object.''';
     }
   }
 
-  /// Make HTTP request to Claude 3.5 Sonnet with massive context support
+  /// Make HTTP request to OpenAI GPT-4o with massive context support
   Future<Map<String, dynamic>> _makeRequest({
     required List<Map<String, String>> messages,
     String? systemPrompt,
@@ -609,9 +619,9 @@ Respond with ONLY the JSON object.''';
     final estimatedTokens = _estimateTokenUsage(messages, systemPrompt);
     Logger.info('Estimated token usage: $estimatedTokens (max: $maxTokens)');
 
-    // Claude 3.5 Sonnet has 200K context + 8K output = 208K total capacity
-    // Conservative limit: use 190K for input to leave buffer for response
-    if (estimatedTokens > 190000) {
+    // GPT-4o has 128K context window
+    // Conservative limit: use 120K for input to leave buffer for response
+    if (estimatedTokens > 120000) {
       Logger.warning(
           'Input tokens ($estimatedTokens) exceed safe limit. Truncating...');
       // This is handled by the calling code - just warn here
@@ -622,41 +632,33 @@ Respond with ONLY the JSON object.''';
     if (maxTokens > modelMaxTokens) {
       maxTokens = modelMaxTokens;
       Logger.warning(
-          'Reducing maxTokens to $modelMaxTokens (${AIConfig.claudeModel} limit)');
+          'Reducing maxTokens to $modelMaxTokens (${AIConfig.openAIModel} limit)');
     }
 
-    // Try Vertex AI first, then fallback to direct API
-    if (AIConfig.vertexServiceAccountKey.isNotEmpty) {
-      return await _makeVertexAIRequest(
-        messages: messages,
-        systemPrompt: systemPrompt,
-        temperature: temperature,
-        maxTokens: maxTokens,
-      );
-    } else {
-      return await _makeRequestWithRetry(
-        messages: messages,
-        systemPrompt: systemPrompt,
-        temperature: temperature,
-        maxTokens: maxTokens,
-      );
-    }
+    // Use direct OpenAI API (Vertex AI not applicable for OpenAI)
+    return await _makeRequestWithRetry(
+      messages: messages,
+      systemPrompt: systemPrompt,
+      temperature: temperature,
+      maxTokens: maxTokens,
+    );
   }
 
   /// Get maximum output tokens for current model
   int _getModelMaxTokens() {
-    switch (AIConfig.claudeModel) {
-      case 'claude-sonnet-4-20250514':
-        return 8192; // Claude Sonnet 4.5 limit (latest)
-      case 'claude-3-haiku-20240307':
-        return 4096; // Claude 3 Haiku limit (deprecated)
-      case 'claude-3-5-sonnet-20241022':
-      case 'claude-3-5-sonnet-20240620':
-        return 8192; // Claude 3.5 Sonnet limit (deprecated)
-      case 'claude-3-opus-20240229':
-        return 4096; // Claude 3 Opus limit (deprecated)
+    switch (AIConfig.openAIModel) {
+      case 'gpt-4o':
+      case 'gpt-4o-2024-11-20':
+        return 16384; // GPT-4o max output
+      case 'gpt-4o-mini':
+        return 16384; // GPT-4o-mini max output
+      case 'gpt-4-turbo':
+      case 'gpt-4-turbo-preview':
+        return 4096; // GPT-4 Turbo max output
+      case 'gpt-4':
+        return 8192; // GPT-4 max output
       default:
-        return 8192; // Assume latest model limits
+        return 4096; // Conservative default
     }
   }
 
@@ -665,8 +667,9 @@ Respond with ONLY the JSON object.''';
   /// Uses Google Cloud's Vertex AI to access Claude 3.5 Sonnet with:
   /// - Enterprise-grade reliability and SLA
   /// - Higher rate limits than direct API
-  /// - Better geographic routing
-  /// - Integrated billing and monitoring
+  /// [DEPRECATED] Vertex AI method - Not used for OpenAI
+  /// Kept for reference only
+  /* 
   Future<Map<String, dynamic>> _makeVertexAIRequest({
     required List<Map<String, String>> messages,
     String? systemPrompt,
@@ -806,13 +809,14 @@ Respond with ONLY the JSON object.''';
       return null;
     }
   }
+  */
 
   /// Make HTTP request with exponential backoff retry logic
   Future<Map<String, dynamic>> _makeRequestWithRetry({
     required List<Map<String, String>> messages,
     String? systemPrompt,
     double temperature = 0.7,
-    int maxTokens = 8000, // Claude 3.5 Sonnet max output
+    int maxTokens = 4096, // OpenAI GPT-4o default output
     int maxRetries = 3,
   }) async {
     int attempt = 0;
@@ -820,27 +824,35 @@ Respond with ONLY the JSON object.''';
     while (attempt <= maxRetries) {
       try {
         print(
-            '   🔍 DEBUG: Making Claude API request (attempt ${attempt + 1}/${maxRetries + 1})');
+            '   🔍 DEBUG: Making OpenAI API request (attempt ${attempt + 1}/${maxRetries + 1})');
         print(
-            '   🔑 API Key configured: ${AIConfig.claudeAPIKey.isNotEmpty ? "YES (${AIConfig.claudeAPIKey.length} chars)" : "NO"}');
-        print('   🤖 Model: ${AIConfig.claudeModel}');
+            '   🔑 API Key configured: ${AIConfig.openAIKey.isNotEmpty ? "YES (${AIConfig.openAIKey.length} chars)" : "NO"}');
+        print('   🤖 Model: ${AIConfig.openAIModel}');
         print('   📊 Max tokens: $maxTokens');
         print('   📝 Messages count: ${messages.length}');
 
+        // Convert messages to OpenAI format (add system message if provided)
+        final openAIMessages = <Map<String, String>>[];
+        if (systemPrompt != null) {
+          openAIMessages.add({
+            'role': 'system',
+            'content': systemPrompt,
+          });
+        }
+        openAIMessages.addAll(messages);
+
         final response = await _client
             .post(
-              Uri.parse('${AIConfig.claudeBaseUrl}/messages'),
+              Uri.parse('${AIConfig.openAIBaseUrl}/chat/completions'),
               headers: {
-                'x-api-key': AIConfig.claudeAPIKey,
-                'anthropic-version': AIConfig.claudeVersion,
-                'content-type': 'application/json',
+                'Authorization': 'Bearer ${AIConfig.openAIKey}',
+                'Content-Type': 'application/json',
               },
               body: jsonEncode({
-                'model': AIConfig.claudeModel,
+                'model': AIConfig.openAIModel,
                 'max_tokens': maxTokens,
                 'temperature': temperature,
-                'messages': messages,
-                if (systemPrompt != null) 'system': systemPrompt,
+                'messages': openAIMessages,
               }),
             )
             .timeout(
@@ -893,22 +905,19 @@ Respond with ONLY the JSON object.''';
         final error = jsonDecode(response.body);
         final errorMessage =
             error['error']['message'] ?? 'Unknown error occurred';
-        final errorType = error['error']['type'] ?? 'unknown_error';
 
         // Special handling for model not found error
-        if (response.statusCode == 404 && errorType == 'not_found_error') {
+        if (response.statusCode == 404) {
           print('   ⚠️ DEBUG: Model not found error detected');
           print(
-              '   💡 Suggestion: Update AIConfig.claudeModel to a valid model name');
-          print(
-              '   📋 Recommended: claude-sonnet-4-20250514 (latest, verified working)');
-          print(
-              '   📋 Valid models: claude-sonnet-4-20250514 (only this is currently available)');
+              '   💡 Suggestion: Update AIConfig.openAIModel to a valid model name');
+          print('   📋 Recommended: gpt-4o (latest, verified working)');
+          print('   📋 Valid models: gpt-4o, gpt-4o-mini, gpt-4-turbo, gpt-4');
 
           throw ClaudeException(
             'Model not available: $errorMessage\n'
-            'Please update lib/config/ai_config.dart to use a valid Claude model.\n'
-            'Recommended: claude-sonnet-4-20250514 (verified working as of Jan 2026)',
+            'Please update lib/config/ai_config.dart to use a valid OpenAI model.\n'
+            'Recommended: gpt-4o (verified working)',
             statusCode: response.statusCode,
           );
         }
@@ -997,14 +1006,23 @@ Respond with ONLY the JSON object.''';
 
   /// Extract text content from Claude API response
   String _extractContent(Map<String, dynamic> response) {
-    final content = response['content'] as List<dynamic>;
-    final textBlocks = content.where((block) => block['type'] == 'text');
+    // OpenAI format: response['choices'][0]['message']['content']
+    final choices = response['choices'] as List<dynamic>?;
+    if (choices == null || choices.isEmpty) {
+      throw ClaudeException('No choices in OpenAI response');
+    }
 
-    if (textBlocks.isEmpty) {
+    final message = choices[0]['message'] as Map<String, dynamic>?;
+    if (message == null) {
+      throw ClaudeException('No message in OpenAI response');
+    }
+
+    final content = message['content'] as String?;
+    if (content == null || content.isEmpty) {
       throw ClaudeException('No text content in response');
     }
 
-    return textBlocks.map((block) => block['text']).join('\n');
+    return content;
   }
 
   /// Analyze onboarding responses and create personalized learning profile

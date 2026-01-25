@@ -5,10 +5,12 @@ import 'package:firebase_auth/firebase_auth.dart';
 import '../config/ai_config.dart';
 import '../models/battle_question.dart';
 
-/// Claude 4.5 Sonnet AI Service for intelligent question generation
+/// OpenAI GPT-4o AI Service for intelligent question generation
 ///
-/// This service uses Anthropic's Claude Sonnet 4 (claude-sonnet-4-20250514)
+/// This service uses OpenAI's GPT-4o (gpt-4o)
 /// to generate high-quality, graded questions from uploaded documents.
+///
+/// Note: File named "claude_ai_service.dart" for compatibility but uses OpenAI API
 ///
 /// Features:
 /// - Multi-format document support (PDF, DOCX, TXT)
@@ -30,7 +32,7 @@ class ClaudeAIService {
   int _totalOutputTokens = 0;
   double _estimatedCost = 0.0;
 
-  /// Generate questions from uploaded document using Claude Sonnet 4.5
+  /// Generate questions from uploaded document using OpenAI GPT-4o
   ///
   /// [documentText] - Extracted text from uploaded PDF/DOCX/TXT
   /// [count] - Number of questions to generate
@@ -61,8 +63,8 @@ class ClaudeAIService {
         subject,
       );
 
-      // Call Claude API
-      final response = await _callClaudeAPI(
+      // Call OpenAI API
+      final response = await _callOpenAIAPI(
         documentText: documentText,
         count: count,
         difficulty: difficulty,
@@ -70,7 +72,7 @@ class ClaudeAIService {
       );
 
       // Parse and validate questions
-      final questions = await _parseClaudeResponse(response);
+      final questions = await _parseOpenAIResponse(response);
 
       // Grade questions if mixed difficulty requested
       if (difficulty.toLowerCase() == 'mixed') {
@@ -82,7 +84,7 @@ class ClaudeAIService {
 
       return questions;
     } catch (e) {
-      print('❌ Claude AI error: $e');
+      print('❌ OpenAI API error: $e');
       // Fallback to local generation if API fails
       return await _fallbackLocalGeneration(
         documentText,
@@ -93,41 +95,44 @@ class ClaudeAIService {
     }
   }
 
-  /// Call Claude Sonnet 4.5 API with optimized prompt
-  Future<Map<String, dynamic>> _callClaudeAPI({
+  /// Call OpenAI GPT-4o API with optimized prompt
+  Future<Map<String, dynamic>> _callOpenAIAPI({
     required String documentText,
     required int count,
     required String difficulty,
     required String subject,
   }) async {
-    // Truncate document if too long (Claude has 200k token context)
-    final maxLength = 150000; // ~37,500 tokens
+    // Truncate document if too long (GPT-4o has 128k token context)
+    final maxLength = 100000; // ~25,000 tokens
     final text = documentText.length > maxLength
         ? documentText.substring(0, maxLength)
         : documentText;
 
     // Build optimized prompt
-    final prompt = _buildClaudePrompt(
+    final prompt = _buildPrompt(
       text: text,
       count: count,
       difficulty: difficulty,
       subject: subject,
     );
 
-    // Make API request
+    // Make API request to OpenAI
     final response = await http.post(
-      Uri.parse('${AIConfig.claudeBaseUrl}/messages'),
+      Uri.parse('${AIConfig.openAIBaseUrl}/chat/completions'),
       headers: {
         'Content-Type': 'application/json',
-        'x-api-key': AIConfig.claudeAPIKey,
-        'anthropic-version': AIConfig.claudeVersion,
+        'Authorization': 'Bearer ${AIConfig.openAIKey}',
       },
       body: jsonEncode({
-        'model': AIConfig.claudeModel, // claude-sonnet-4-20250514
+        'model': AIConfig.openAIModel, // gpt-4o
         'max_tokens': 4096,
         'temperature': 0.7,
-        'system': _getSystemPrompt(subject),
+        'response_format': {'type': 'json_object'},
         'messages': [
+          {
+            'role': 'system',
+            'content': _getSystemPrompt(subject),
+          },
           {
             'role': 'user',
             'content': prompt,
@@ -140,12 +145,12 @@ class ClaudeAIService {
       return jsonDecode(response.body);
     } else {
       throw Exception(
-          'Claude API error: ${response.statusCode} - ${response.body}');
+          'OpenAI API error: ${response.statusCode} - ${response.body}');
     }
   }
 
-  /// Build Claude-optimized prompt for question generation
-  String _buildClaudePrompt({
+  /// Build OpenAI-optimized prompt for question generation
+  String _buildPrompt({
     required String text,
     required int count,
     required String difficulty,
@@ -174,26 +179,28 @@ $text
 $difficultyGuidelines
 
 ## Output Format (JSON):
-Return a JSON array with this EXACT structure:
+Return a JSON object with a "questions" array. Use this EXACT structure:
 ```json
-[
-  {
-    "question": "What is the primary function of mitochondria?",
-    "options": [
-      "Protein synthesis",
-      "Energy production",
-      "DNA storage",
-      "Waste removal"
-    ],
-    "correctAnswer": 1,
-    "explanation": "Mitochondria are known as the powerhouse of the cell because they generate ATP through cellular respiration, providing energy for cellular processes.",
-    "hint": "Think about what cells need to function and where that energy comes from.",
-    "difficulty": "medium",
-    "subject": "$subject",
-    "bloomsTaxonomy": "understanding",
-    "estimatedTime": 45
-  }
-]
+{
+  "questions": [
+    {
+      "question": "What is the primary function of mitochondria?",
+      "options": [
+        "Protein synthesis",
+        "Energy production",
+        "DNA storage",
+        "Waste removal"
+      ],
+      "correctAnswer": 1,
+      "explanation": "Mitochondria are known as the powerhouse of the cell because they generate ATP through cellular respiration, providing energy for cellular processes.",
+      "hint": "Think about what cells need to function and where that energy comes from.",
+      "difficulty": "medium",
+      "subject": "$subject",
+      "bloomsTaxonomy": "understanding",
+      "estimatedTime": 45
+    }
+  ]
+}
 ```
 
 ## Quality Standards:
@@ -210,10 +217,10 @@ Return a JSON array with this EXACT structure:
 - Medium: Applying, Analyzing
 - Hard: Evaluating, Creating
 
-Generate $count questions now.''';
+Generate $count questions now and return ONLY valid JSON.''';
   }
 
-  /// Get system prompt for Claude based on subject
+  /// Get system prompt for OpenAI based on subject
   String _getSystemPrompt(String subject) {
     return '''You are an expert educational content creator and $subject specialist with a PhD in education. Your expertise includes:
 
@@ -230,7 +237,9 @@ Your task is to create high-quality, educationally sound multiple-choice questio
 4. Include scaffolding through hints and detailed explanations
 5. Follow assessment best practices
 
-Always prioritize educational value over entertainment, and ensure questions are fair, clear, and aligned with learning objectives.''';
+Always prioritize educational value over entertainment, and ensure questions are fair, clear, and aligned with learning objectives.
+
+IMPORTANT: Return ONLY valid JSON in the exact format specified. Do not include any markdown code blocks or additional text.''';
   }
 
   /// Get difficulty-specific guidelines for Claude
@@ -283,23 +292,16 @@ Always prioritize educational value over entertainment, and ensure questions are
     }
   }
 
-  /// Parse Claude's JSON response into BattleQuestion objects
-  Future<List<BattleQuestion>> _parseClaudeResponse(
+  /// Parse OpenAI's JSON response into BattleQuestion objects
+  Future<List<BattleQuestion>> _parseOpenAIResponse(
       Map<String, dynamic> response) async {
     try {
-      // Extract content from Claude response
-      final content = response['content'][0]['text'] as String;
+      // Extract content from OpenAI response
+      final content = response['choices'][0]['message']['content'] as String;
 
-      // Find JSON array in response
-      final jsonStart = content.indexOf('[');
-      final jsonEnd = content.lastIndexOf(']') + 1;
-
-      if (jsonStart == -1 || jsonEnd == 0) {
-        throw Exception('No JSON found in Claude response');
-      }
-
-      final jsonString = content.substring(jsonStart, jsonEnd);
-      final List<dynamic> questionsJson = jsonDecode(jsonString);
+      // Parse JSON response
+      final Map<String, dynamic> jsonResponse = jsonDecode(content);
+      final List<dynamic> questionsJson = jsonResponse['questions'] ?? [];
 
       // Convert to BattleQuestion objects
       final questions = <BattleQuestion>[];
@@ -309,7 +311,7 @@ Always prioritize educational value over entertainment, and ensure questions are
         final correctIndex = q['correctAnswer'] ?? 0;
 
         questions.add(BattleQuestion(
-          id: 'claude_${DateTime.now().millisecondsSinceEpoch}_$i',
+          id: 'openai_${DateTime.now().millisecondsSinceEpoch}_$i',
           question: q['question'] ?? '',
           options: options,
           correctAnswer: correctIndex < options.length
@@ -325,7 +327,7 @@ Always prioritize educational value over entertainment, and ensure questions are
       return questions;
     } catch (e) {
       print('❌ Parse error: $e');
-      throw Exception('Failed to parse Claude response: $e');
+      throw Exception('Failed to parse OpenAI response: $e');
     }
   }
 
@@ -401,7 +403,7 @@ Always prioritize educational value over entertainment, and ensure questions are
     try {
       await _firestore.collection('ai_usage').add({
         'userId': _auth.currentUser?.uid,
-        'service': 'claude-sonnet-4.5',
+        'service': 'openai-gpt-4o',
         'action': 'question_generation',
         'textLength': textLength,
         'questionCount': count,
@@ -419,18 +421,18 @@ Always prioritize educational value over entertainment, and ensure questions are
     try {
       final usage = response['usage'];
       _requestCount++;
-      _totalInputTokens += (usage['input_tokens'] ?? 0) as int;
-      _totalOutputTokens += (usage['output_tokens'] ?? 0) as int;
+      _totalInputTokens += (usage['prompt_tokens'] ?? 0) as int;
+      _totalOutputTokens += (usage['completion_tokens'] ?? 0) as int;
 
-      // Calculate cost (Claude Sonnet 4.5 pricing)
+      // Calculate cost (GPT-4o pricing)
       final inputCost =
-          _totalInputTokens * AIConfig.costPerToken['claude-sonnet-4.5-input']!;
-      final outputCost = _totalOutputTokens *
-          AIConfig.costPerToken['claude-sonnet-4.5-output']!;
+          (_totalInputTokens / 1000000) * 2.50; // $2.50 per 1M input tokens
+      final outputCost =
+          (_totalOutputTokens / 1000000) * 10.00; // $10.00 per 1M output tokens
       _estimatedCost = inputCost + outputCost;
 
       print('''
-📊 Claude AI Usage Stats:
+📊 OpenAI GPT-4o Usage Stats:
    Requests: $_requestCount
    Input tokens: $_totalInputTokens
    Output tokens: $_totalOutputTokens
