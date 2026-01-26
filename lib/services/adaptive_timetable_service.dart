@@ -1,5 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../utils/logger.dart';
+import 'spaced_repetition_service.dart';
 
 /// Adaptive Timetable Service - Performance-Based Timetable Adaptation
 ///
@@ -947,4 +948,339 @@ class AdaptationStatus {
   Time Added: ${potentialTimeAdded.inMinutes} min
 ''';
   }
+}
+
+// =============================================================================
+// PROACTIVE TRAJECTORY-BASED TIMETABLE ADAPTATION
+// =============================================================================
+
+extension ProactiveTimetableAdaptation on AdaptiveTimetableService {
+  /// Proactively adapts timetable based on learning trajectory predictions
+  /// This analyzes user's performance trend and adjusts schedule preemptively
+  Future<ProactiveTimetableResult> adaptTimetableProactively({
+    required String userId,
+    required String timetableId,
+    bool applyChanges = true,
+  }) async {
+    try {
+      Logger.info(
+          '🔮 Starting proactive timetable adaptation for user: $userId');
+
+      // Step 1: Get learning trajectory from SpacedRepetitionService
+      final spacedRepService = SpacedRepetitionService();
+      final trajectory =
+          await spacedRepService.analyzeLearningTrajectory(userId);
+
+      Logger.info(
+          '📈 Learning trajectory: ${trajectory.trend} (avg R: ${(trajectory.averageRetrievability * 100).toStringAsFixed(1)}%)');
+
+      // Step 2: Get current timetable entries
+      final timetableEntries = await _firestore
+          .collection('timetables')
+          .where('userId', isEqualTo: userId)
+          .where('id', isEqualTo: timetableId)
+          .get();
+
+      if (timetableEntries.docs.isEmpty) {
+        Logger.warning('No timetable entries found for $timetableId');
+        return ProactiveTimetableResult(
+          adaptationsApplied: 0,
+          loadBalanced: false,
+          consolidationsPerformed: 0,
+          trajectory: trajectory.trend,
+          recommendation: 'No timetable found',
+        );
+      }
+
+      final timetableData = timetableEntries.docs.first.data();
+      final lessons = (timetableData['lessons'] as List?) ?? [];
+
+      int adaptations = 0;
+      int consolidations = 0;
+      bool loadBalanced = false;
+
+      // Step 3: Apply trajectory-based adjustments
+      if (trajectory.trend == 'declining' &&
+          trajectory.averageRetrievability < 0.75) {
+        // User is struggling - implement load balancing
+        Logger.info('⚠️ Performance declining - implementing load balancing');
+        loadBalanced = await _implementLoadBalancing(
+          userId: userId,
+          timetableId: timetableId,
+          lessons: lessons,
+          applyChanges: applyChanges,
+        );
+        if (loadBalanced) adaptations++;
+      } else if (trajectory.trend == 'improving' &&
+          trajectory.averageRetrievability > 0.85) {
+        // User is excelling - consolidate lessons to save time
+        Logger.info('🚀 Performance improving - consolidating lessons');
+        consolidations = await _consolidateLessons(
+          userId: userId,
+          timetableId: timetableId,
+          lessons: lessons,
+          applyChanges: applyChanges,
+        );
+        adaptations += consolidations;
+      } else {
+        // Stable - apply standard reactive adaptation
+        Logger.info('📊 Performance stable - applying standard adaptation');
+        final result = await adaptTimetable(
+          userId: userId,
+          timetableId: timetableId,
+          applyChanges: applyChanges,
+        );
+        adaptations += result.adjustmentsMade.length;
+      }
+
+      return ProactiveTimetableResult(
+        adaptationsApplied: adaptations,
+        loadBalanced: loadBalanced,
+        consolidationsPerformed: consolidations,
+        trajectory: trajectory.trend,
+        recommendation: trajectory.recommendation,
+      );
+    } catch (e, stackTrace) {
+      Logger.error(
+          'Failed proactive timetable adaptation', null, e, stackTrace);
+      return ProactiveTimetableResult(
+        adaptationsApplied: 0,
+        loadBalanced: false,
+        consolidationsPerformed: 0,
+        trajectory: 'error',
+        recommendation: 'Failed to adapt timetable',
+      );
+    }
+  }
+
+  /// Implements load balancing when user is struggling
+  /// Spreads content over more days with shorter sessions
+  Future<bool> _implementLoadBalancing({
+    required String userId,
+    required String timetableId,
+    required List<dynamic> lessons,
+    required bool applyChanges,
+  }) async {
+    try {
+      if (lessons.isEmpty) return false;
+
+      // Calculate current daily load
+      final dailyLoads = <DateTime, int>{};
+      for (final lesson in lessons) {
+        final scheduledDate = (lesson['scheduledDate'] as Timestamp?)?.toDate();
+        final duration = lesson['estimatedDuration'] as int? ?? 45;
+
+        if (scheduledDate != null) {
+          final dayKey = DateTime(
+              scheduledDate.year, scheduledDate.month, scheduledDate.day);
+          dailyLoads[dayKey] = (dailyLoads[dayKey] ?? 0) + duration;
+        }
+      }
+
+      // Find overloaded days (>3 hours)
+      final overloadedDays =
+          dailyLoads.entries.where((e) => e.value > 180).toList();
+
+      if (overloadedDays.isEmpty) {
+        Logger.info('No overloaded days detected');
+        return false;
+      }
+
+      if (!applyChanges) {
+        Logger.info('Would balance ${overloadedDays.length} overloaded days');
+        return true;
+      }
+
+      // Redistribute lessons from overloaded days
+      for (final overloadedDay in overloadedDays) {
+        final dayLessons = lessons.where((lesson) {
+          final date = (lesson['scheduledDate'] as Timestamp?)?.toDate();
+          if (date == null) return false;
+          final dayKey = DateTime(date.year, date.month, date.day);
+          return dayKey == overloadedDay.key;
+        }).toList();
+
+        // Move half the lessons to next available lighter day
+        final lessonsToMove = (dayLessons.length / 2).ceil();
+        for (var i = 0; i < lessonsToMove; i++) {
+          final lesson = dayLessons[i];
+          final currentDate = (lesson['scheduledDate'] as Timestamp?)?.toDate();
+          if (currentDate == null) continue;
+
+          // Find next day with <2 hours load
+          DateTime? targetDate;
+          for (var offset = 1; offset <= 7; offset++) {
+            final candidateDate = currentDate.add(Duration(days: offset));
+            final dayKey = DateTime(
+                candidateDate.year, candidateDate.month, candidateDate.day);
+            final load = dailyLoads[dayKey] ?? 0;
+            if (load < 120) {
+              targetDate = candidateDate;
+              break;
+            }
+          }
+
+          if (targetDate != null) {
+            lesson['scheduledDate'] = Timestamp.fromDate(targetDate);
+            final duration = lesson['estimatedDuration'] as int? ?? 45;
+            final dayKey =
+                DateTime(targetDate.year, targetDate.month, targetDate.day);
+            dailyLoads[dayKey] = (dailyLoads[dayKey] ?? 0) + duration;
+
+            Logger.info(
+                'Moved lesson to ${targetDate.toString().split(' ')[0]} for load balancing');
+          }
+        }
+      }
+
+      // Update timetable with redistributed lessons
+      await _firestore
+          .collection('timetables')
+          .where('userId', isEqualTo: userId)
+          .where('id', isEqualTo: timetableId)
+          .limit(1)
+          .get()
+          .then((snapshot) {
+        if (snapshot.docs.isNotEmpty) {
+          snapshot.docs.first.reference.update({
+            'lessons': lessons,
+            'lastLoadBalanced': FieldValue.serverTimestamp(),
+            'loadBalancingReason': 'User performance declining',
+          });
+        }
+      });
+
+      Logger.info(
+          '✅ Load balancing complete - redistributed ${overloadedDays.length} days');
+      return true;
+    } catch (e, stackTrace) {
+      Logger.error('Load balancing failed', null, e, stackTrace);
+      return false;
+    }
+  }
+
+  /// Consolidates lessons when user is excelling
+  /// Combines related topics to save time
+  Future<int> _consolidateLessons({
+    required String userId,
+    required String timetableId,
+    required List<dynamic> lessons,
+    required bool applyChanges,
+  }) async {
+    try {
+      if (lessons.length < 2) return 0;
+
+      // Group lessons by subject
+      final subjectGroups = <String, List<dynamic>>{};
+      for (final lesson in lessons) {
+        final subject = lesson['subject'] as String? ?? 'general';
+        subjectGroups.putIfAbsent(subject, () => []).add(lesson);
+      }
+
+      int consolidationCount = 0;
+
+      // For each subject with multiple lessons, try to consolidate
+      for (final entry in subjectGroups.entries) {
+        if (entry.value.length < 2) continue;
+
+        final subject = entry.key;
+        final subjectLessons = entry.value
+          ..sort((a, b) {
+            final dateA =
+                (a['scheduledDate'] as Timestamp?)?.toDate() ?? DateTime.now();
+            final dateB =
+                (b['scheduledDate'] as Timestamp?)?.toDate() ?? DateTime.now();
+            return dateA.compareTo(dateB);
+          });
+
+        // Try to combine adjacent lessons (within 3 days)
+        for (var i = 0; i < subjectLessons.length - 1; i++) {
+          final lesson1 = subjectLessons[i];
+          final lesson2 = subjectLessons[i + 1];
+
+          final date1 = (lesson1['scheduledDate'] as Timestamp?)?.toDate();
+          final date2 = (lesson2['scheduledDate'] as Timestamp?)?.toDate();
+
+          if (date1 == null || date2 == null) continue;
+
+          final dayDiff = date2.difference(date1).inDays;
+          if (dayDiff <= 3 && dayDiff > 0) {
+            if (applyChanges) {
+              // Combine lesson2 into lesson1
+              final duration1 = lesson1['estimatedDuration'] as int? ?? 45;
+              final duration2 = lesson2['estimatedDuration'] as int? ?? 45;
+              final combinedDuration =
+                  (duration1 + duration2 * 0.7).round(); // 30% time savings
+
+              lesson1['estimatedDuration'] = combinedDuration;
+              lesson1['topic'] = '${lesson1['topic']} + ${lesson2['topic']}';
+              lesson1['consolidated'] = true;
+
+              // Mark lesson2 for removal
+              lesson2['_remove'] = true;
+
+              Logger.info('Consolidated $subject lessons: ${lesson1['topic']}');
+              consolidationCount++;
+            }
+          }
+        }
+      }
+
+      if (!applyChanges) {
+        Logger.info('Would consolidate $consolidationCount lessons');
+        return consolidationCount;
+      }
+
+      // Remove marked lessons and update timetable
+      lessons.removeWhere((lesson) => lesson['_remove'] == true);
+
+      await _firestore
+          .collection('timetables')
+          .where('userId', isEqualTo: userId)
+          .where('id', isEqualTo: timetableId)
+          .limit(1)
+          .get()
+          .then((snapshot) {
+        if (snapshot.docs.isNotEmpty) {
+          snapshot.docs.first.reference.update({
+            'lessons': lessons,
+            'lastConsolidated': FieldValue.serverTimestamp(),
+            'consolidationReason': 'User performance excellent',
+          });
+        }
+      });
+
+      Logger.info(
+          '✅ Consolidation complete - combined $consolidationCount lessons');
+      return consolidationCount;
+    } catch (e, stackTrace) {
+      Logger.error('Lesson consolidation failed', null, e, stackTrace);
+      return 0;
+    }
+  }
+}
+
+/// Result of proactive timetable adaptation
+class ProactiveTimetableResult {
+  final int adaptationsApplied;
+  final bool loadBalanced;
+  final int consolidationsPerformed;
+  final String trajectory;
+  final String recommendation;
+
+  ProactiveTimetableResult({
+    required this.adaptationsApplied,
+    required this.loadBalanced,
+    required this.consolidationsPerformed,
+    required this.trajectory,
+    required this.recommendation,
+  });
+
+  Map<String, dynamic> toJson() => {
+        'adaptationsApplied': adaptationsApplied,
+        'loadBalanced': loadBalanced,
+        'consolidationsPerformed': consolidationsPerformed,
+        'trajectory': trajectory,
+        'recommendation': recommendation,
+      };
 }

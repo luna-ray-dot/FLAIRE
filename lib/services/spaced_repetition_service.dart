@@ -647,7 +647,7 @@ class SpacedRepetitionService {
   }) async {
     // Get FSRS state from card or default to new
     final currentState = _getCardFSRSState(card);
-    
+
     // FSRS state validation with safe defaults
     // Stability: Use existing value, or calculate from interval/ease, or use initial default
     final double stability;
@@ -658,25 +658,27 @@ class SpacedRepetitionService {
       final safeInterval = (card.interval > 0) ? card.interval : 1;
       final safeEaseFactor = (card.easeFactor > 0) ? card.easeFactor : 2.5;
       // For new cards (interval 0 or 1), use a small initial stability
-      stability = (currentState == FSRSState.newCard) 
-          ? _params.requestRetention * 0.5  // Initial stability for new cards
+      stability = (currentState == FSRSState.newCard)
+          ? _params.requestRetention * 0.5 // Initial stability for new cards
           : (safeInterval * safeEaseFactor / 2.5).clamp(0.1, 365.0);
     }
-    
+
     // Difficulty: Use existing value, or calculate from ease factor, or use initial default
     final double difficulty;
-    if (card.fsrsDifficulty != null && card.fsrsDifficulty! >= 1.0 && card.fsrsDifficulty! <= 10.0) {
+    if (card.fsrsDifficulty != null &&
+        card.fsrsDifficulty! >= 1.0 &&
+        card.fsrsDifficulty! <= 10.0) {
       difficulty = card.fsrsDifficulty!;
     } else {
       // Safe fallback: Calculate from ease factor or use initial default
-      final safeEaseFactor = (card.easeFactor > 0 && card.easeFactor <= 10) 
-          ? card.easeFactor 
+      final safeEaseFactor = (card.easeFactor > 0 && card.easeFactor <= 10)
+          ? card.easeFactor
           : 2.5;
       // Convert SM-2 ease factor (typically 1.3-5.0) to FSRS difficulty (1-10)
       // Lower ease = higher difficulty
       difficulty = ((5.0 - safeEaseFactor) / 3.5 * 9 + 1).clamp(1.0, 10.0);
     }
-    
+
     final int lapses = card.lapses ?? (rating == CardRating.again ? 1 : 0);
 
     // Calculate FSRS result
@@ -1290,6 +1292,326 @@ class SpacedRepetitionService {
       };
     }
   }
+
+  // ============================================================================
+  // PREDICTIVE REVIEW SCHEDULING (Proactive Forgetting Prevention)
+  // ============================================================================
+
+  /// Analyzes cards approaching forgetting threshold and schedules preventive reviews
+  /// This predicts when cards will fall below retention threshold and schedules early reviews
+  Future<PredictiveReviewResult> schedulePredictiveReviews(
+    String userId, {
+    int lookaheadDays = 7,
+    double retrievabilityWarningThreshold =
+        0.85, // Warning when R drops below 85%
+  }) async {
+    try {
+      final now = DateTime.now();
+      final lookaheadDate = now.add(Duration(days: lookaheadDays));
+
+      Logger.info(
+          '🔮 Starting predictive review analysis for user $userId (${lookaheadDays}d lookahead)...');
+
+      // Get all active review cards (not new, not in learning)
+      final snapshot = await _firestore
+          .collection('flashcards')
+          .where('userId', isEqualTo: userId)
+          .where('state', isEqualTo: FSRSState.review.index)
+          .get();
+
+      final atRiskCards = <Map<String, dynamic>>[];
+      final earlyReviewsScheduled = <Map<String, dynamic>>[];
+      int cardsAnalyzed = 0;
+
+      for (final doc in snapshot.docs) {
+        cardsAnalyzed++;
+        final data = doc.data();
+
+        final stability = (data['stability'] as num?)?.toDouble();
+        final nextReview = (data['nextReviewDate'] as Timestamp?)?.toDate();
+        final lastReview = (data['lastReviewDate'] as Timestamp?)?.toDate();
+
+        if (stability == null || nextReview == null || lastReview == null) {
+          continue; // Skip cards with incomplete FSRS data
+        }
+
+        // Only analyze cards scheduled within lookahead window
+        if (nextReview.isAfter(lookaheadDate)) {
+          continue;
+        }
+
+        // Calculate current retrievability
+        final elapsedDays = now.difference(lastReview).inHours / 24.0;
+        final currentRetrievability =
+            calculateRetrievability(stability, elapsedDays);
+
+        // Calculate retrievability at scheduled review time
+        final scheduledElapsedDays =
+            nextReview.difference(lastReview).inHours / 24.0;
+        final scheduledRetrievability =
+            calculateRetrievability(stability, scheduledElapsedDays);
+
+        // If card will be below warning threshold at scheduled time, consider early review
+        if (scheduledRetrievability < retrievabilityWarningThreshold) {
+          final cardInfo = {
+            'id': doc.id,
+            'front': data['front'] ?? '',
+            'currentRetrievability': currentRetrievability,
+            'scheduledRetrievability': scheduledRetrievability,
+            'scheduledDate': nextReview,
+            'stability': stability,
+            'difficulty': data['fsrsDifficulty'] ?? 5.0,
+          };
+
+          atRiskCards.add(cardInfo);
+
+          // Schedule early review if retrievability will drop too low
+          // Move review date earlier by calculating when it would hit 90% retrievability
+          final optimalReviewDays = _findOptimalReviewDay(stability, 0.90);
+          final optimalReviewDate =
+              lastReview.add(Duration(days: optimalReviewDays.round()));
+
+          // Only reschedule if optimal date is sooner than scheduled date
+          if (optimalReviewDate.isBefore(nextReview) &&
+              optimalReviewDate.isAfter(now)) {
+            await _firestore.collection('flashcards').doc(doc.id).update({
+              'nextReviewDate': Timestamp.fromDate(optimalReviewDate),
+              'predictivelyRescheduled': true,
+              'predictiveRescheduleReason':
+                  'Preventing forgetting (R would drop to ${(scheduledRetrievability * 100).toStringAsFixed(1)}%)',
+              'originalNextReviewDate': Timestamp.fromDate(nextReview),
+            });
+
+            earlyReviewsScheduled.add({
+              ...cardInfo,
+              'newScheduledDate': optimalReviewDate,
+              'daysSaved': nextReview.difference(optimalReviewDate).inDays,
+            });
+          }
+        }
+      }
+
+      final result = PredictiveReviewResult(
+        cardsAnalyzed: cardsAnalyzed,
+        atRiskCards: atRiskCards.length,
+        earlyReviewsScheduled: earlyReviewsScheduled.length,
+        cardDetails: earlyReviewsScheduled,
+      );
+
+      Logger.info(
+          '🔮 Predictive review complete: ${result.cardsAnalyzed} analyzed, '
+          '${result.atRiskCards} at risk, ${result.earlyReviewsScheduled} rescheduled early');
+
+      return result;
+    } catch (e, stackTrace) {
+      Logger.error('Failed predictive review scheduling', null, e, stackTrace);
+      return PredictiveReviewResult(
+        cardsAnalyzed: 0,
+        atRiskCards: 0,
+        earlyReviewsScheduled: 0,
+        cardDetails: [],
+      );
+    }
+  }
+
+  /// Finds the optimal day when retrievability reaches target threshold
+  /// Uses binary search for efficiency
+  double _findOptimalReviewDay(double stability, double targetRetrievability) {
+    double low = 0;
+    double high = stability * 10; // Upper bound
+    double epsilon = 0.1; // Precision
+
+    while (high - low > epsilon) {
+      final mid = (low + high) / 2;
+      final r = calculateRetrievability(stability, mid);
+
+      if (r > targetRetrievability) {
+        low = mid; // Can wait longer
+      } else {
+        high = mid; // Need to review sooner
+      }
+    }
+
+    return (low + high) / 2;
+  }
+
+  /// Analyzes user's learning trajectory to predict future performance
+  /// Returns trend analysis: improving, stable, or declining
+  Future<LearningTrajectoryResult> analyzeLearningTrajectory(
+    String userId, {
+    int analysisWindowDays = 30,
+  }) async {
+    try {
+      final now = DateTime.now();
+      final windowStart = now.subtract(Duration(days: analysisWindowDays));
+
+      // Get flashcards reviewed in the analysis window
+      final snapshot = await _firestore
+          .collection('flashcards')
+          .where('userId', isEqualTo: userId)
+          .where('lastReviewDate',
+              isGreaterThanOrEqualTo: Timestamp.fromDate(windowStart))
+          .get();
+
+      if (snapshot.docs.isEmpty) {
+        return LearningTrajectoryResult(
+          trend: 'insufficient_data',
+          averageRetrievability: 0.0,
+          averageDifficulty: 5.0,
+          projectedPerformance: 0.0,
+          recommendation: 'Complete more reviews for trajectory analysis',
+        );
+      }
+
+      // Calculate weekly performance metrics
+      final weeklyMetrics = <DateTime, List<double>>{};
+
+      for (final doc in snapshot.docs) {
+        final data = doc.data();
+        final lastReview = (data['lastReviewDate'] as Timestamp?)?.toDate();
+        final stability = (data['stability'] as num?)?.toDouble();
+
+        if (lastReview == null || stability == null) continue;
+
+        final weekStart = DateTime(lastReview.year, lastReview.month,
+            lastReview.day - lastReview.weekday + 1);
+        final elapsedDays = now.difference(lastReview).inHours / 24.0;
+        final retrievability = calculateRetrievability(stability, elapsedDays);
+
+        weeklyMetrics.putIfAbsent(weekStart, () => []).add(retrievability);
+      }
+
+      // Calculate average retrievability per week
+      final weeklyAverages = weeklyMetrics.entries.map((e) {
+        final avg = e.value.reduce((a, b) => a + b) / e.value.length;
+        return MapEntry(e.key, avg);
+      }).toList()
+        ..sort((a, b) => a.key.compareTo(b.key));
+
+      if (weeklyAverages.length < 2) {
+        final overallAvg = weeklyAverages.first.value;
+        return LearningTrajectoryResult(
+          trend: 'stable',
+          averageRetrievability: overallAvg,
+          averageDifficulty: 5.0,
+          projectedPerformance: overallAvg,
+          recommendation: 'Continue current study pace',
+        );
+      }
+
+      // Calculate trend using linear regression on weekly averages
+      final n = weeklyAverages.length;
+      double sumX = 0, sumY = 0, sumXY = 0, sumX2 = 0;
+
+      for (var i = 0; i < n; i++) {
+        final x = i.toDouble();
+        final y = weeklyAverages[i].value;
+        sumX += x;
+        sumY += y;
+        sumXY += x * y;
+        sumX2 += x * x;
+      }
+
+      final slope = (n * sumXY - sumX * sumY) / (n * sumX2 - sumX * sumX);
+      final intercept = (sumY - slope * sumX) / n;
+
+      // Determine trend
+      String trend;
+      String recommendation;
+      if (slope > 0.02) {
+        trend = 'improving';
+        recommendation =
+            'Excellent progress! Consider increasing difficulty or adding new material.';
+      } else if (slope < -0.02) {
+        trend = 'declining';
+        recommendation =
+            'Performance declining. Consider reviewing fundamentals and reducing study load.';
+      } else {
+        trend = 'stable';
+        recommendation =
+            'Maintaining steady performance. Current study plan is effective.';
+      }
+
+      // Project performance 2 weeks ahead
+      final projectedPerformance =
+          (intercept + slope * (n + 2)).clamp(0.0, 1.0);
+      final currentAvg = weeklyAverages.last.value;
+
+      // Calculate average difficulty
+      final difficulties = snapshot.docs
+          .map((doc) => (doc.data()['fsrsDifficulty'] as num?)?.toDouble())
+          .whereType<double>()
+          .toList();
+      final avgDifficulty = difficulties.isEmpty
+          ? 5.0
+          : difficulties.reduce((a, b) => a + b) / difficulties.length;
+
+      return LearningTrajectoryResult(
+        trend: trend,
+        averageRetrievability: currentAvg,
+        averageDifficulty: avgDifficulty,
+        projectedPerformance: projectedPerformance,
+        recommendation: recommendation,
+      );
+    } catch (e, stackTrace) {
+      Logger.error('Failed trajectory analysis', null, e, stackTrace);
+      return LearningTrajectoryResult(
+        trend: 'error',
+        averageRetrievability: 0.0,
+        averageDifficulty: 5.0,
+        projectedPerformance: 0.0,
+        recommendation: 'Unable to analyze trajectory',
+      );
+    }
+  }
+}
+
+/// Result of predictive review scheduling
+class PredictiveReviewResult {
+  final int cardsAnalyzed;
+  final int atRiskCards;
+  final int earlyReviewsScheduled;
+  final List<Map<String, dynamic>> cardDetails;
+
+  PredictiveReviewResult({
+    required this.cardsAnalyzed,
+    required this.atRiskCards,
+    required this.earlyReviewsScheduled,
+    required this.cardDetails,
+  });
+
+  Map<String, dynamic> toJson() => {
+        'cardsAnalyzed': cardsAnalyzed,
+        'atRiskCards': atRiskCards,
+        'earlyReviewsScheduled': earlyReviewsScheduled,
+        'cardDetails': cardDetails,
+      };
+}
+
+/// Result of learning trajectory analysis
+class LearningTrajectoryResult {
+  final String
+      trend; // 'improving', 'stable', 'declining', 'insufficient_data', 'error'
+  final double averageRetrievability;
+  final double averageDifficulty;
+  final double projectedPerformance;
+  final String recommendation;
+
+  LearningTrajectoryResult({
+    required this.trend,
+    required this.averageRetrievability,
+    required this.averageDifficulty,
+    required this.projectedPerformance,
+    required this.recommendation,
+  });
+
+  Map<String, dynamic> toJson() => {
+        'trend': trend,
+        'averageRetrievability': averageRetrievability,
+        'averageDifficulty': averageDifficulty,
+        'projectedPerformance': projectedPerformance,
+        'recommendation': recommendation,
+      };
 }
 
 /// Result of weak spot cleanup operation

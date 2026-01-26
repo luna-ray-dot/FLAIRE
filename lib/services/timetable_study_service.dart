@@ -1,6 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../utils/logger.dart';
 import 'ai/claude_service.dart';
+import 'adaptive_timetable_service.dart';
 import 'spaced_repetition_service.dart';
 import 'study_session_service.dart';
 
@@ -840,6 +841,22 @@ class TimetableStudyService {
 
       // Update overall course progress
       await _updateCourseProgress(userId, timetableId);
+
+      // Fire-and-forget: adapt timetable based on recent performance
+      // This keeps the UI responsive while adjustments run in background
+      try {
+        AdaptiveTimetableService(firestore: _firestore)
+            .adaptTimetable(
+          userId: userId,
+          timetableId: timetableId,
+          applyChanges: true,
+        )
+            .catchError((e) {
+          Logger.warning('Adaptive timetable background task failed: $e');
+        });
+      } catch (e) {
+        Logger.warning('Failed to start adaptive timetable task: $e');
+      }
 
       Logger.info('Lesson $lessonId marked as completed successfully');
     } catch (e) {

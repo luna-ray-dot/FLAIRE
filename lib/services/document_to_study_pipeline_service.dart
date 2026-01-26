@@ -21,6 +21,7 @@ import 'pipeline_state_service.dart';
 import 'embedding_service.dart';
 import 'intelligent_course_scheduler.dart'; // ✅ NEW: Revolutionary scheduling system
 import '../config/environment_config.dart';
+import '../utils/logger.dart';
 
 // Import utilities
 import '../utils/ai_validation.dart';
@@ -1425,13 +1426,63 @@ class DocumentToStudyPipelineService {
         );
       }
 
+      // ═══════════════════════════════════════════════════════════════════
+      // 🧠 INTELLIGENT FLASHCARD COUNT ADAPTATION
+      // Adapts based on content complexity AND user's historical performance
+      // ═══════════════════════════════════════════════════════════════════
+      final wordCount = content.split(RegExp(r'\s+')).length;
+
+      // Get user's average performance to adjust difficulty/count
+      final userPerformance = await _getUserAveragePerformance(userId);
+
+      // Base calculation: 1 flashcard per 15-25 words (adaptive)
+      // High performers: fewer cards (1/25) - they grasp faster
+      // Struggling learners: more cards (1/15) - need more reinforcement
+      final wordsPerCard = userPerformance >= 0.80
+          ? 25.0
+          : userPerformance >= 0.70
+              ? 20.0
+              : 15.0;
+
+      final dynamicCount = (wordCount / wordsPerCard).ceil();
+
+      // Bounds adapt to user level:
+      // Advanced: 8-40 cards (efficient mastery)
+      // Intermediate: 10-50 cards (standard)
+      // Struggling: 12-60 cards (comprehensive coverage)
+      final minCards = userPerformance >= 0.80
+          ? 8
+          : userPerformance >= 0.70
+              ? 10
+              : 12;
+      final maxCards = userPerformance >= 0.80
+          ? 40
+          : userPerformance >= 0.70
+              ? 50
+              : 60;
+
+      final flashcardCount = dynamicCount.clamp(minCards, maxCards);
+
+      print(
+          '   🎯 Performance-adapted count: $flashcardCount cards for user at ${(userPerformance * 100).toStringAsFixed(0)}% mastery');
+
+      // Calculate difficulty distribution based on user's weak topics
+      final difficultyDistribution = await _calculateDifficultyDistribution(
+        userId: userId,
+        courseId: courseId,
+        lessonSubject: lesson['subject'] as String? ?? '',
+      );
+
+      print(
+          '   📊 Difficulty distribution: ${(difficultyDistribution['easy']! * 100).toStringAsFixed(0)}% easy, ${(difficultyDistribution['medium']! * 100).toStringAsFixed(0)}% medium, ${(difficultyDistribution['hard']! * 100).toStringAsFixed(0)}% hard');
+
       // 🧠 Generate flashcards using OpenAI GPT-4o for HIGH QUALITY
       // This produces comprehensive concept-test flashcards with deep understanding
       List<Map<String, dynamic>> flashcardsData;
 
       if (EnvironmentConfig.openAIApiKey.isNotEmpty) {
         print(
-            '   🧠 Generating $_flashcardsPerLesson flashcards with OpenAI GPT-4o...');
+            '   🧠 Generating $flashcardCount flashcards with OpenAI GPT-4o...');
         print(
             '   📚 Using enhanced prompt for deep conceptual understanding...');
         print('   🔍 DEBUG: About to call ClaudeService...');
@@ -1443,11 +1494,27 @@ class DocumentToStudyPipelineService {
           flashcardsData = await claudeService.generateFlashcardsFromContent(
             content: content,
             title: lesson['topic'] ?? 'Lesson',
-            count: _flashcardsPerLesson,
+            count: flashcardCount,
           );
 
           print(
-              '   ✅ AI generated ${flashcardsData.length} high-quality flashcards');
+              '   🔍 DEBUG: Claude returned flashcardsData.length = ${flashcardsData.length}');
+          if (flashcardsData.isNotEmpty) {
+            print(
+                '   🔍 DEBUG: First card keys: ${flashcardsData.first.keys.toList()}');
+            print('   🔍 DEBUG: First card data: ${flashcardsData.first}');
+          }
+
+          // Apply intelligent difficulty distribution
+          flashcardsData = _applyDifficultyDistribution(
+            flashcardsData,
+            difficultyDistribution,
+          );
+
+          print(
+              '   🔍 DEBUG: After difficulty distribution flashcardsData.length = ${flashcardsData.length}');
+          print(
+              '   ✅ AI generated ${flashcardsData.length} high-quality flashcards with adaptive difficulty');
         } catch (e, stackTrace) {
           print('   ❌ AI generation FAILED: $e');
           print('   📍 Stack trace: $stackTrace');
@@ -1457,18 +1524,30 @@ class DocumentToStudyPipelineService {
           flashcardsData = flashcardGenerator.generateFlashcardsFromContent(
             content: content,
             title: lesson['topic'] ?? 'Lesson',
-            count: _flashcardsPerLesson,
+            count: flashcardCount,
+          );
+
+          // Apply difficulty distribution to algorithmic cards too
+          flashcardsData = _applyDifficultyDistribution(
+            flashcardsData,
+            difficultyDistribution,
           );
         }
       } else {
         // No API key - use algorithmic fallback
         print(
-            '   ⚡ Generating $_flashcardsPerLesson flashcards ALGORITHMICALLY (no API key)...');
+            '   ⚡ Generating $flashcardCount flashcards ALGORITHMICALLY (no API key)...');
         final flashcardGenerator = AlgorithmicFlashcardGenerator();
         flashcardsData = flashcardGenerator.generateFlashcardsFromContent(
           content: content,
           title: lesson['topic'] ?? 'Lesson',
-          count: _flashcardsPerLesson,
+          count: flashcardCount,
+        );
+
+        // Apply difficulty distribution to algorithmic cards too
+        flashcardsData = _applyDifficultyDistribution(
+          flashcardsData,
+          difficultyDistribution,
         );
       }
 
@@ -2034,6 +2113,194 @@ class DocumentToStudyPipelineService {
   /// Format date as YYYY-MM-DD
   String _formatDate(DateTime date) {
     return '${date.year}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}';
+  }
+
+  // ═══════════════════════════════════════════════════════════════════════
+  // 🧠 INTELLIGENT PERFORMANCE ANALYSIS
+  // ═══════════════════════════════════════════════════════════════════════
+
+  /// Get user's average performance across all completed sessions
+  /// Returns 0.0-1.0 (0% to 100%)
+  Future<double> _getUserAveragePerformance(String userId) async {
+    try {
+      final flashcardsSnapshot = await _firestore
+          .collection('flashcards')
+          .where('userId', isEqualTo: userId)
+          .where('timesReviewed', isGreaterThan: 0)
+          .limit(100) // Sample recent cards
+          .get();
+
+      if (flashcardsSnapshot.docs.isEmpty) {
+        return 0.70; // Default to intermediate level
+      }
+
+      int totalAttempts = 0;
+      int totalCorrect = 0;
+
+      for (final doc in flashcardsSnapshot.docs) {
+        final data = doc.data();
+        final reviewed = (data['timesReviewed'] as num?)?.toInt() ?? 0;
+        final correct = (data['timesCorrect'] as num?)?.toInt() ?? 0;
+
+        totalAttempts += reviewed;
+        totalCorrect += correct;
+      }
+
+      return totalAttempts > 0 ? (totalCorrect / totalAttempts) : 0.70;
+    } catch (e) {
+      Logger.warning('Failed to get user performance: $e');
+      return 0.70; // Safe default
+    }
+  }
+
+  /// Calculate optimal difficulty distribution based on user's weak topics
+  /// Returns map: {'easy': 0.3, 'medium': 0.5, 'hard': 0.2}
+  Future<Map<String, double>> _calculateDifficultyDistribution({
+    required String userId,
+    required String courseId,
+    required String lessonSubject,
+  }) async {
+    try {
+      // Get user's recent performance in this subject
+      final recentCards = await _firestore
+          .collection('flashcards')
+          .where('userId', isEqualTo: userId)
+          .where('subject', isEqualTo: lessonSubject)
+          .where('timesReviewed', isGreaterThan: 0)
+          .limit(50)
+          .get();
+
+      if (recentCards.docs.isEmpty) {
+        // Default balanced distribution for new subjects
+        return {'easy': 0.25, 'medium': 0.50, 'hard': 0.25};
+      }
+
+      // Calculate success rate
+      int totalAttempts = 0;
+      int totalCorrect = 0;
+
+      for (final doc in recentCards.docs) {
+        final data = doc.data();
+        totalAttempts += (data['timesReviewed'] as num?)?.toInt() ?? 0;
+        totalCorrect += (data['timesCorrect'] as num?)?.toInt() ?? 0;
+      }
+
+      final successRate =
+          totalAttempts > 0 ? (totalCorrect / totalAttempts) : 0.70;
+
+      // Adapt distribution based on performance:
+      // High performance (>85%): More hard cards for challenge
+      // Medium (70-85%): Balanced distribution
+      // Low (<70%): More easy cards for confidence building
+      if (successRate >= 0.85) {
+        return {'easy': 0.15, 'medium': 0.45, 'hard': 0.40};
+      } else if (successRate >= 0.70) {
+        return {'easy': 0.25, 'medium': 0.50, 'hard': 0.25};
+      } else {
+        return {'easy': 0.40, 'medium': 0.45, 'hard': 0.15};
+      }
+    } catch (e) {
+      Logger.warning('Failed to calculate difficulty distribution: $e');
+      return {'easy': 0.25, 'medium': 0.50, 'hard': 0.25};
+    }
+  }
+
+  /// Applies intelligent difficulty distribution to flashcards
+  /// This adjusts the difficulty mix to match user's performance level
+  List<Map<String, dynamic>> _applyDifficultyDistribution(
+    List<Map<String, dynamic>> flashcards,
+    Map<String, double> distribution,
+  ) {
+    if (flashcards.isEmpty) return flashcards;
+
+    // Calculate target counts for each difficulty
+    final totalCards = flashcards.length;
+    final easyTarget = (totalCards * distribution['easy']!).round();
+    final mediumTarget = (totalCards * distribution['medium']!).round();
+    final hardTarget =
+        totalCards - easyTarget - mediumTarget; // Ensure exact total
+
+    // Create three buckets
+    final easyCards = <Map<String, dynamic>>[];
+    final mediumCards = <Map<String, dynamic>>[];
+    final hardCards = <Map<String, dynamic>>[];
+
+    // Distribute cards based on their current difficulty (if set by AI)
+    for (var card in flashcards) {
+      final difficulty =
+          (card['difficulty'] as String? ?? 'medium').toLowerCase();
+
+      if (difficulty == 'easy' && easyCards.length < easyTarget) {
+        easyCards.add(card);
+      } else if (difficulty == 'hard' && hardCards.length < hardTarget) {
+        hardCards.add(card);
+      } else {
+        mediumCards.add(card);
+      }
+    }
+
+    // If AI didn't set difficulty, distribute evenly
+    if (easyCards.isEmpty && mediumCards.isEmpty && hardCards.isEmpty) {
+      for (var i = 0; i < flashcards.length; i++) {
+        if (i < easyTarget) {
+          flashcards[i]['difficulty'] = 'easy';
+          easyCards.add(flashcards[i]);
+        } else if (i < easyTarget + mediumTarget) {
+          flashcards[i]['difficulty'] = 'medium';
+          mediumCards.add(flashcards[i]);
+        } else {
+          flashcards[i]['difficulty'] = 'hard';
+          hardCards.add(flashcards[i]);
+        }
+      }
+    } else {
+      // Rebalance if needed by reassigning excess cards
+      while (
+          easyCards.length > easyTarget && mediumCards.length < mediumTarget) {
+        final card = easyCards.removeLast();
+        card['difficulty'] = 'medium';
+        mediumCards.add(card);
+      }
+
+      while (easyCards.length > easyTarget && hardCards.length < hardTarget) {
+        final card = easyCards.removeLast();
+        card['difficulty'] = 'hard';
+        hardCards.add(card);
+      }
+
+      while (
+          mediumCards.length > mediumTarget && hardCards.length < hardTarget) {
+        final card = mediumCards.removeLast();
+        card['difficulty'] = 'hard';
+        hardCards.add(card);
+      }
+
+      while (
+          mediumCards.length > mediumTarget && easyCards.length < easyTarget) {
+        final card = mediumCards.removeLast();
+        card['difficulty'] = 'easy';
+        easyCards.add(card);
+      }
+
+      // Ensure all cards have difficulty set
+      for (var card in easyCards) {
+        card['difficulty'] = 'easy';
+      }
+      for (var card in mediumCards) {
+        card['difficulty'] = 'medium';
+      }
+      for (var card in hardCards) {
+        card['difficulty'] = 'hard';
+      }
+    }
+
+    // Combine and return
+    final result = [...easyCards, ...mediumCards, ...hardCards];
+
+    Logger.info('Applied difficulty distribution: ${easyCards.length} easy, '
+        '${mediumCards.length} medium, ${hardCards.length} hard (target: $easyTarget/$mediumTarget/$hardTarget)');
+
+    return result;
   }
 }
 
