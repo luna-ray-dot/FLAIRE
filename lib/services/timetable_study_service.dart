@@ -853,6 +853,18 @@ class TimetableStudyService {
         )
             .catchError((e) {
           Logger.warning('Adaptive timetable background task failed: $e');
+          // Return empty result on error (fire-and-forget pattern)
+          return TimetableAdaptationResult(
+            totalTopicsAnalyzed: 0,
+            adjustmentsMade: [],
+            totalTimeReduced: Duration.zero,
+            totalTimeAdded: Duration.zero,
+            netTimeChange: Duration.zero,
+            masteredTopics: [],
+            strugglingTopics: [],
+            appliedChanges: false,
+            timestamp: DateTime.now(),
+          );
         });
       } catch (e) {
         Logger.warning('Failed to start adaptive timetable task: $e');
