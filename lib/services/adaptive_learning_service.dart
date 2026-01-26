@@ -480,26 +480,82 @@ Focus on:
             'Document: ${doc['name']}\nPages: ${doc['pages']}\nContent:\n${doc['content']}\n\n')
         .join();
 
-    return '''
-Analyze these uploaded study materials and create a complete learning structure.
+    // Calculate intelligent recommendations based on content
+    final totalPages = documents.fold<int>(
+        0, (total, doc) => total + (doc['pages'] as int? ?? 0));
+    final totalWords = documents.fold<int>(
+        0,
+        (total, doc) =>
+            total +
+            ((doc['content'] as String?)?.split(RegExp(r'\s+')).length ?? 0));
 
-Documents:
+    // Smart lesson count: respect content size
+    int recommendedLessons;
+    if (totalPages <= 30) {
+      recommendedLessons = 1; // Very short: 1 lesson
+    } else if (totalPages <= 60) {
+      recommendedLessons = 2; // Short: 2 lessons
+    } else if (totalPages <= 120) {
+      recommendedLessons = 3; // Medium: 3 lessons
+    } else if (totalPages <= 200) {
+      recommendedLessons = 5; // Long: 5 lessons
+    } else {
+      recommendedLessons =
+          ((totalPages / 40).ceil()).clamp(5, 15); // Very long: scale naturally
+    }
+
+    // Smart flashcard estimate: ~1 card per 400-600 words (quality > quantity)
+    final estimatedFlashcards = ((totalWords / 500).ceil()).clamp(5, 100);
+    final flashcardsPerLesson =
+        (estimatedFlashcards / recommendedLessons).ceil();
+
+    return '''
+🧠 INTELLIGENT COURSE STRUCTURE GENERATION
+
+📊 CONTENT ANALYSIS:
+- Total Pages: $totalPages
+- Total Words: $totalWords
+- Document Count: ${documents.length}
+
+🎯 SMART RECOMMENDATIONS:
+- Recommended Lessons/Chapters: $recommendedLessons (DO NOT EXCEED THIS)
+- Target Flashcards: ~$estimatedFlashcards total (~$flashcardsPerLesson per lesson)
+- Approach: ${totalPages <= 60 ? 'Keep it simple - short document' : totalPages <= 150 ? 'Moderate structure' : 'Comprehensive structure'}
+
+📚 YOUR TASK:
+Create a course structure that is SMART and REALISTIC:
+
+1. **RESPECT CONTENT SIZE**
+   - For $totalPages pages, create EXACTLY $recommendedLessons chapters
+   - DO NOT over-segment short documents
+   - DO NOT under-segment large documents
+   - Each chapter should cover a distinct major topic
+
+2. **FOCUS ON KEY CONCEPTS**
+   - Identify the MOST IMPORTANT concepts (not exhaustive)
+   - Target ~$flashcardsPerLesson key topics per chapter
+   - Quality over quantity
+   - Deep understanding > excessive flashcards
+
+3. **NATURAL LEARNING FLOW**
+   - Follow the document's logical structure
+   - Prerequisites before advanced topics
+   - Build complexity gradually
+
+4. **REALISTIC STUDY TIME**
+   - Estimate actual reading/study time
+   - Don't inflate hours artificially
+   - Consider content complexity
+
+📄 DOCUMENTS TO ANALYZE:
 $documentsText
 
-Your task:
-1. Identify distinct subjects/courses
-2. For each subject, break down into:
-   - Chapters (main sections)
-   - Units (subsections within chapters)
-   - Topics (specific concepts)
-3. For each topic, determine:
-   - Learning objectives
-   - Prerequisites (what must be learned first)
-   - Difficulty level (1-5)
-   - Estimated study time
-   - Key concepts, formulas, definitions
-   - Practice problems available
-4. Create a logical learning sequence
+⚠️ CRITICAL RULES:
+- Create EXACTLY $recommendedLessons chapters (no more, no less)
+- Each chapter should have 1-3 units maximum
+- Each unit should have 2-5 topics maximum
+- Focus on KEY concepts, not exhaustive coverage
+- Respect the document's natural structure
 
 Output structured JSON with complete course map:
 {

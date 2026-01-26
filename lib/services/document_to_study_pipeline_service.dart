@@ -1428,43 +1428,48 @@ class DocumentToStudyPipelineService {
 
       // ═══════════════════════════════════════════════════════════════════
       // 🧠 INTELLIGENT FLASHCARD COUNT ADAPTATION
-      // Adapts based on content complexity AND user's historical performance
+      // Based on CONTENT COMPLEXITY and USER PERFORMANCE, not just word count
       // ═══════════════════════════════════════════════════════════════════
       final wordCount = content.split(RegExp(r'\s+')).length;
+      final lessonTitle = lesson['topic'] as String? ?? 'Lesson';
 
       // Get user's average performance to adjust difficulty/count
       final userPerformance = await _getUserAveragePerformance(userId);
 
-      // Base calculation: 1 flashcard per 15-25 words (adaptive)
-      // High performers: fewer cards (1/25) - they grasp faster
-      // Struggling learners: more cards (1/15) - need more reinforcement
-      final wordsPerCard = userPerformance >= 0.80
-          ? 25.0
-          : userPerformance >= 0.70
-              ? 20.0
-              : 15.0;
+      // 🎯 SMART CALCULATION: Base on content richness, not arbitrary formulas
+      // Rule: ~1 flashcard per 400-600 words (quality over quantity)
+      // This focuses on KEY concepts rather than exhaustive coverage
 
-      final dynamicCount = (wordCount / wordsPerCard).ceil();
+      int baseCount;
+      if (wordCount < 1000) {
+        // Short lesson: 5-10 key concepts
+        baseCount = ((wordCount / 150).ceil()).clamp(5, 10);
+      } else if (wordCount < 3000) {
+        // Medium lesson: 10-20 key concepts
+        baseCount = ((wordCount / 200).ceil()).clamp(10, 20);
+      } else {
+        // Long lesson: scale naturally but cap at reasonable limit
+        baseCount = ((wordCount / 250).ceil()).clamp(15, 40);
+      }
 
-      // Bounds adapt to user level:
-      // Advanced: 8-40 cards (efficient mastery)
-      // Intermediate: 10-50 cards (standard)
-      // Struggling: 12-60 cards (comprehensive coverage)
-      final minCards = userPerformance >= 0.80
-          ? 8
-          : userPerformance >= 0.70
-              ? 10
-              : 12;
-      final maxCards = userPerformance >= 0.80
-          ? 40
-          : userPerformance >= 0.70
-              ? 50
-              : 60;
+      // User performance adjustment (smaller range for realistic counts)
+      double performanceMultiplier;
+      if (userPerformance >= 0.85) {
+        performanceMultiplier = 0.8; // Advanced: fewer cards, deeper concepts
+      } else if (userPerformance >= 0.70) {
+        performanceMultiplier = 1.0; // Intermediate: standard count
+      } else {
+        performanceMultiplier = 1.2; // Struggling: more reinforcement
+      }
 
-      final flashcardCount = dynamicCount.clamp(minCards, maxCards);
+      final flashcardCount =
+          (baseCount * performanceMultiplier).round().clamp(5, 50);
 
       print(
-          '   🎯 Performance-adapted count: $flashcardCount cards for user at ${(userPerformance * 100).toStringAsFixed(0)}% mastery');
+          '   🎯 Smart flashcard count for "$lessonTitle": $flashcardCount cards');
+      print('      📊 Content: $wordCount words → base $baseCount cards');
+      print(
+          '      👤 User performance: ${(userPerformance * 100).toStringAsFixed(0)}% → ${performanceMultiplier}x multiplier');
 
       // Calculate difficulty distribution based on user's weak topics
       final difficultyDistribution = await _calculateDifficultyDistribution(
