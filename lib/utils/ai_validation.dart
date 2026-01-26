@@ -1264,72 +1264,85 @@ class AIValidation {
     List<Map<String, dynamic>> flashcards, {
     int minScore = 50,
   }) {
-    final quality = <Map<String, dynamic>>[];
-    int belowThreshold = 0;
+    // ═══════════════════════════════════════════════════════════════════════
+    // 🎯 COVERAGE-FIRST QUALITY SYSTEM
+    // Accept ALL cards to ensure 100% content coverage
+    // Classify cards by quality tier instead of rejecting them
+    // ═══════════════════════════════════════════════════════════════════════
+
+    final allCards = <Map<String, dynamic>>[];
+    int premium = 0, good = 0, basic = 0, needsEnhancement = 0;
 
     for (final card in flashcards) {
       final score = rateFlashcardQuality(card);
-      if (score >= minScore) {
-        card['_qualityScore'] = score;
-        quality.add(card);
-      } else {
-        belowThreshold++;
-        // Enhanced logging to see WHY cards fail
-        print('   ⚠️ Card FAILED quality check: "${card['concept']}"');
-        print('      Score: $score/$minScore');
+      card['_qualityScore'] = score;
 
-        // Identify missing/weak fields
-        final issues = <String>[];
+      // Classify by quality tier
+      String qualityTier;
+      if (score >= 45) {
+        qualityTier = 'premium';
+        premium++;
+      } else if (score >= 35) {
+        qualityTier = 'good';
+        good++;
+      } else if (score >= 25) {
+        qualityTier = 'basic';
+        basic++;
+      } else {
+        qualityTier = 'review';
+        needsEnhancement++;
+        card['needsEnhancement'] = true;
+      }
+
+      card['qualityTier'] = qualityTier;
+
+      // ALWAYS save the card (100% content coverage)
+      allCards.add(card);
+
+      // Log quality issues only for cards needing enhancement
+      if (score < 35) {
+        print(
+            '   ℹ️ Card needs enhancement: "${card['concept']}" (score: $score)');
+
+        // Identify areas for improvement
+        final improvements = <String>[];
         final notes = card['conceptNotes'] as String? ?? '';
         final notesSentences = notes
             .split(RegExp(r'[.!?]'))
             .where((s) => s.trim().isNotEmpty)
             .length;
-        if (notesSentences < 8) {
-          issues.add(
-              'conceptNotes too short ($notesSentences sentences, need 8+)');
-        }
-        if (notes.length < 600) {
-          issues
-              .add('conceptNotes too brief (${notes.length} chars, need 600+)');
+        if (notesSentences < 4) {
+          improvements.add('expand conceptNotes');
         }
 
         final examples = card['examples'];
-        if (examples == null || (examples is List && examples.length < 3)) {
-          issues.add(
-              'missing examples (need 3, got ${examples is List ? examples.length : 0})');
+        if (examples == null || (examples is List && examples.length < 2)) {
+          improvements.add('add more examples');
         }
 
         final visualCue = card['visualCue'] as String? ?? '';
-        if (visualCue.isEmpty) issues.add('missing visualCue (-5 points)');
+        if (visualCue.isEmpty) improvements.add('add visual cue');
 
-        final memoryHook = card['memoryHook'] as String? ?? '';
-        if (memoryHook.isEmpty) issues.add('missing memoryHook (-5 points)');
-
-        final explanation = card['explanation'] as String? ?? '';
-        final explanationSentences = explanation
-            .split(RegExp(r'[.!?]'))
-            .where((s) => s.trim().isNotEmpty)
-            .length;
-        if (explanationSentences < 8) {
-          issues.add(
-              'explanation too short ($explanationSentences sentences, need 8+)');
+        if (improvements.isNotEmpty) {
+          print('      Can improve: ${improvements.join(', ')}');
         }
-
-        print('      Missing/Weak: ${issues.join(', ')}');
-
-        Logger.warning(
-            'Flashcard "${card['concept']}" scored $score (below $minScore threshold)');
       }
     }
 
-    if (belowThreshold > 0) {
-      print(
-          '   📊 Quality Filter: ${quality.length}/${flashcards.length} passed ($belowThreshold below threshold)');
-      Logger.info('Filtered out $belowThreshold low-quality flashcards');
-    }
+    // Summary of quality distribution
+    print(
+        '   📊 Content Coverage: ${allCards.length}/${flashcards.length} cards saved (100%)');
+    print('   ✨ Quality Distribution:');
+    print('      • Premium (45-50): $premium cards');
+    print('      • Good (35-44): $good cards');
+    print('      • Basic (25-34): $basic cards');
+    print(
+        '      • Review (0-24): $needsEnhancement cards ${needsEnhancement > 0 ? "(queued for enhancement)" : ""}');
 
-    return quality;
+    Logger.info(
+        'Quality system: $premium premium, $good good, $basic basic, $needsEnhancement review (100% coverage maintained)');
+
+    return allCards;
   }
 
   // =========================================================================
