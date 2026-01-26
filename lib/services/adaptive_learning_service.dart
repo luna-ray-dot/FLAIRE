@@ -489,7 +489,7 @@ Focus on:
             total +
             ((doc['content'] as String?)?.split(RegExp(r'\s+')).length ?? 0));
 
-    // Smart lesson count: respect content size
+    // Smart lesson count: respect content size AND natural scaling
     int recommendedLessons;
     if (totalPages <= 30) {
       recommendedLessons = 1; // Very short: 1 lesson
@@ -499,13 +499,39 @@ Focus on:
       recommendedLessons = 3; // Medium: 3 lessons
     } else if (totalPages <= 200) {
       recommendedLessons = 5; // Long: 5 lessons
+    } else if (totalPages <= 400) {
+      recommendedLessons = 8; // Very long: 8 lessons
+    } else if (totalPages <= 600) {
+      recommendedLessons = 12; // Textbook: 12 lessons
+    } else if (totalPages <= 800) {
+      recommendedLessons = 15; // Large textbook: 15 lessons
+    } else if (totalPages <= 1000) {
+      recommendedLessons = 20; // Very large: 20 lessons
     } else {
-      recommendedLessons =
-          ((totalPages / 40).ceil()).clamp(5, 15); // Very long: scale naturally
+      // Massive documents (1000+ pages): Scale naturally but cap at reasonable limit
+      // Rule: ~50 pages per lesson for very large documents
+      recommendedLessons = ((totalPages / 50).ceil()).clamp(20, 40);
     }
 
-    // Smart flashcard estimate: ~1 card per 400-600 words (quality > quantity)
-    final estimatedFlashcards = ((totalWords / 500).ceil()).clamp(5, 100);
+    // Smart flashcard estimate: Scale with content size
+    int estimatedFlashcards;
+    if (totalWords < 5000) {
+      // Very short: ~1 card per 400 words
+      estimatedFlashcards = ((totalWords / 400).ceil()).clamp(5, 15);
+    } else if (totalWords < 30000) {
+      // Short-medium: ~1 card per 500 words
+      estimatedFlashcards = ((totalWords / 500).ceil()).clamp(10, 60);
+    } else if (totalWords < 100000) {
+      // Medium-long: ~1 card per 600 words
+      estimatedFlashcards = ((totalWords / 600).ceil()).clamp(50, 150);
+    } else if (totalWords < 250000) {
+      // Very long: ~1 card per 700 words (balance depth vs overwhelm)
+      estimatedFlashcards = ((totalWords / 700).ceil()).clamp(100, 350);
+    } else {
+      // Massive: ~1 card per 800 words (focus on key concepts)
+      estimatedFlashcards = ((totalWords / 800).ceil()).clamp(300, 500);
+    }
+
     final flashcardsPerLesson =
         (estimatedFlashcards / recommendedLessons).ceil();
 
@@ -520,7 +546,17 @@ Focus on:
 🎯 SMART RECOMMENDATIONS:
 - Recommended Lessons/Chapters: $recommendedLessons (DO NOT EXCEED THIS)
 - Target Flashcards: ~$estimatedFlashcards total (~$flashcardsPerLesson per lesson)
-- Approach: ${totalPages <= 60 ? 'Keep it simple - short document' : totalPages <= 150 ? 'Moderate structure' : 'Comprehensive structure'}
+- Approach: ${totalPages <= 60 ? 'Keep it simple - short document' : totalPages <= 150 ? 'Moderate structure' : totalPages <= 400 ? 'Comprehensive structure' : totalPages <= 1000 ? 'Large textbook - deep structure' : 'MASSIVE DOCUMENT - Focus on most critical concepts only'}
+
+${totalPages > 1000 ? '''
+⚠️ MASSIVE DOCUMENT DETECTED ($totalPages pages):
+- Break into $recommendedLessons manageable chapters
+- Each chapter should cover ~${(totalPages / recommendedLessons).ceil()} pages
+- Focus ONLY on the most critical, high-value concepts
+- Target ~$flashcardsPerLesson essential flashcards per chapter
+- Quality >> Quantity (students can't master 500+ flashcards)
+- Think: "What are the TOP concepts students MUST know?"
+''' : ''}
 
 📚 YOUR TASK:
 Create a course structure that is SMART and REALISTIC:
