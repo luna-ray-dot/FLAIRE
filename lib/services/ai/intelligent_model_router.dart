@@ -7,7 +7,7 @@ import 'claude_service.dart';
 /// Routes AI requests to the optimal model based on complexity analysis:
 /// - Simple tasks (70%): GPT-4o-mini ($0.15/$0.60 per 1M tokens) - 33x cheaper!
 /// - Medium tasks (20%): GPT-4o ($5/$15 per 1M tokens) - current quality
-/// - Complex tasks (10%): Claude Sonnet 4 ($15 per 1M tokens) - highest quality
+/// - Complex tasks (10%): GPT-4o ($5/$15 per 1M tokens) - highest quality
 ///
 /// Expected Savings: 60-70% cost reduction with same or better quality
 ///
@@ -217,8 +217,7 @@ class IntelligentModelRouter {
     }
 
     // TIER 3: High complexity (complexity 7-10)
-    // Use GPT-4o (Claude not yet integrated in this phase)
-    // TODO: Add Claude Sonnet 4 for highest complexity tasks
+    // Use GPT-4o for highest quality (best OpenAI model)
     else {
       return {
         'model': AIConfig.openAIModel,
