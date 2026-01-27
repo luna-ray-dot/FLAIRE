@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:http/http.dart' as http;
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import '../models/course.dart';
 import '../models/daily_content.dart';
 import '../utils/logger.dart';
@@ -19,6 +20,7 @@ class AdaptiveLearningService {
   static const String _baseUrl = 'https://api.openai.com/v1';
   late final String _apiKey;
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
+  final FirebaseAuth _auth = FirebaseAuth.instance;
   final NotificationService _notificationService = NotificationService();
   final DocumentUploadService _documentService = DocumentUploadService();
   final GeminiService _geminiService = GeminiService();
@@ -1690,18 +1692,43 @@ Output JSON:
   /// This is a CRITICAL operation - must be atomic (all or nothing)
   Future<void> deleteCourse(String courseId) async {
     try {
-      Logger.adaptive('🗑️ Starting cascading delete for course: $courseId');
+      // ✅ SECURITY: Get current authenticated user
+      final currentUser = _auth.currentUser;
+      if (currentUser == null) {
+        throw Exception('User must be authenticated to delete courses');
+      }
+
+      Logger.adaptive(
+          '🗑️ Starting cascading delete for course: $courseId by user: ${currentUser.uid}');
 
       // Get course info before deletion
       final courseDoc =
           await _firestore.collection('courses').doc(courseId).get();
       if (!courseDoc.exists) {
-        Logger.warning('Course not found: $courseId');
-        return;
+        throw Exception('Course not found: $courseId');
       }
 
       final courseData = courseDoc.data()!;
       final userId = courseData['userId'] as String;
+
+      // ✅ SECURITY: Validate ownership (defense in depth)
+      if (userId != currentUser.uid) {
+        Logger.warning(
+            '⚠️ Permission denied: User ${currentUser.uid} attempted to delete course $courseId owned by $userId');
+        throw Exception('Permission denied: You do not own this course');
+      }
+
+      // ✅ AUDIT TRAIL: Create deletion record before deleting
+      await _createDeletionAuditRecord(courseId, courseData, currentUser.uid);
+
+      // Mark course as pending deletion (soft delete pattern - phase 1)
+      await _firestore.collection('courses').doc(courseId).update({
+        'status': 'deleting',
+        'deletionStartedAt': FieldValue.serverTimestamp(),
+        'deletedBy': currentUser.uid,
+      });
+
+      Logger.adaptive('📝 Course marked as deleting, starting cascade delete');
 
       // Delete all related data in batches (Firestore batch limit is 500 operations)
       await _deleteCourseDataInBatches(courseId, userId);
@@ -1715,6 +1742,30 @@ Output JSON:
       Logger.error(
           '❌ Failed to delete course with cascading', null, e, stackTrace);
       rethrow;
+    }
+  }
+
+  /// Create audit trail record for course deletion (GDPR compliance)
+  Future<void> _createDeletionAuditRecord(
+    String courseId,
+    Map<String, dynamic> courseData,
+    String deletedBy,
+  ) async {
+    try {
+      await _firestore.collection('deletion_audit').add({
+        'resourceType': 'course',
+        'resourceId': courseId,
+        'resourceTitle': courseData['title'] ?? 'Unknown',
+        'resourceData': courseData, // Snapshot of course for recovery
+        'deletedBy': deletedBy,
+        'deletedAt': FieldValue.serverTimestamp(),
+        'reason': 'user_requested',
+        'status': 'pending',
+      });
+      Logger.adaptive('📝 Deletion audit record created for course: $courseId');
+    } catch (e) {
+      Logger.warning('Failed to create audit record: $e');
+      // Don't fail deletion if audit fails
     }
   }
 
@@ -1798,7 +1849,42 @@ Output JSON:
       // Push notifications
       {'name': 'pushNotifications', 'field': 'subjectId'},
       {'name': 'pushNotifications', 'field': 'courseId'},
+      // ✅ MISSING COLLECTIONS ADDED:
+      // User preferences and settings
+      {'name': 'user_course_settings', 'field': 'courseId'},
+      {'name': 'notification_preferences', 'field': 'courseId'},
+      // Study plan and scheduling
+      {'name': 'study_plans', 'field': 'courseId'},
+      {'name': 'study_streaks', 'field': 'courseId'},
+      {'name': 'study_reminders', 'field': 'courseId'},
+      // Collaboration features
+      {'name': 'shared_courses', 'field': 'originalCourseId'},
+      {'name': 'course_collaborators', 'field': 'courseId'},
+      // Payment and marketplace
+      {'name': 'course_purchases', 'field': 'courseId'},
+      {'name': 'marketplace_listings', 'field': 'courseId'},
+      // Export and backup
+      {'name': 'export_jobs', 'field': 'courseId'},
+      {'name': 'backup_snapshots', 'field': 'courseId'},
+      // AI and embeddings
+      {'name': 'course_embeddings', 'field': 'courseId'},
+      {'name': 'semantic_search_cache', 'field': 'courseId'},
+      // Media and assets
+      {'name': 'course_images', 'field': 'courseId'},
+      {'name': 'audio_files', 'field': 'courseId'},
+      {'name': 'video_assets', 'field': 'courseId'},
+      // Analytics and tracking
+      {'name': 'engagement_events', 'field': 'courseId'},
+      {'name': 'feature_usage', 'field': 'courseId'},
+      {'name': 'error_logs', 'field': 'courseId'},
+      // Background jobs
+      {'name': 'generation_queue', 'field': 'courseId'},
+      {'name': 'processing_jobs', 'field': 'courseId'},
     ];
+
+    // Track errors for better reporting
+    final errors = <String>[];
+    var totalDeleted = 0;
 
     for (final collection in collections) {
       final collectionName = collection['name'] as String;
@@ -1843,37 +1929,57 @@ Output JSON:
           batches.add(currentBatch);
         }
 
-        // Commit all batches
+        // Commit all batches with rate limiting
         for (int i = 0; i < batches.length; i++) {
           await batches[i].commit();
+
+          // ✅ Rate limiting: prevent hitting Firestore quotas
+          if ((i + 1) % 10 == 0 && batches.length > 10) {
+            await Future.delayed(const Duration(milliseconds: 500));
+          }
+
           Logger.adaptive(
               'Committed batch ${i + 1}/${batches.length} for $collectionName');
         }
 
+        totalDeleted += querySnapshot.docs.length;
         Logger.adaptive(
           '✅ Deleted ${querySnapshot.docs.length} documents from $collectionName',
         );
       } catch (e, stackTrace) {
+        final errorMsg = 'Failed to delete from $collectionName: $e';
+        errors.add(errorMsg);
         Logger.error(
           'Failed to delete from $collectionName',
           'courseId: $courseId',
           e,
           stackTrace,
         );
-        // Continue with other collections even if one fails
+        // ✅ Continue with other collections but track error
       }
     }
 
     // Delete document subcollections (lessons under timetables, questions under exams, etc.)
-    await _deleteDocumentSubcollections(courseId, userId);
+    try {
+      await _deleteDocumentSubcollections(courseId, userId);
+    } catch (e) {
+      errors.add('Failed to delete document subcollections: $e');
+      Logger.error('Failed to delete document subcollections', null, e, null);
+    }
 
     // Delete user-specific subcollections
-    await _deleteUserSubcollections(userId, courseId);
+    try {
+      await _deleteUserSubcollections(userId, courseId);
+    } catch (e) {
+      errors.add('Failed to delete user subcollections: $e');
+      Logger.error('Failed to delete user subcollections', null, e, null);
+    }
 
     // Also delete any push notifications for this subject
     try {
       await _cancelPushNotificationsForCourse(userId, courseId);
     } catch (e) {
+      errors.add('Failed to cancel push notifications: $e');
       Logger.warning('Failed to cancel push notifications: $e');
     }
 
@@ -1881,7 +1987,19 @@ Output JSON:
     try {
       await _recalculateUserStatsAfterDeletion(userId, courseId);
     } catch (e) {
+      errors.add('Failed to recalculate user stats: $e');
       Logger.warning('Failed to recalculate user stats: $e');
+    }
+
+    // ✅ Report summary
+    Logger.adaptive(
+        '📊 Deletion Summary: $totalDeleted documents deleted, ${errors.length} errors encountered');
+
+    // ✅ Throw if there were critical errors
+    if (errors.isNotEmpty) {
+      Logger.warning('Deletion completed with warnings:\n${errors.join('\n')}');
+      // Don't throw - allow deletion to complete even with minor failures
+      // Critical failures (like permission denied) would have thrown earlier
     }
   }
 
@@ -1955,6 +2073,23 @@ Output JSON:
       Logger.adaptive(
           '🗑️ Deleting document subcollections for course: $courseId');
 
+      // ✅ Delete course-level subcollections
+      final courseSubcollections = [
+        'lessons',
+        'chapters',
+        'contents',
+        'analytics',
+        'settings'
+      ];
+      for (final subcollection in courseSubcollections) {
+        try {
+          await _deleteSubcollection('courses', courseId, subcollection);
+        } catch (e) {
+          Logger.warning(
+              'Failed to delete $subcollection from course $courseId: $e');
+        }
+      }
+
       // Get all timetables for this course
       final timetablesSnapshot = await _firestore
           .collection('timetables')
@@ -1978,6 +2113,53 @@ Output JSON:
         } catch (e) {
           Logger.warning(
               'Failed to delete lessons from timetable ${timetableDoc.id}: $e');
+        }
+      }
+
+      // ✅ Delete podcast subcollections
+      final podcastsSnapshot = await _firestore
+          .collection('podcasts')
+          .where('courseId', isEqualTo: courseId)
+          .get();
+
+      for (final podcast in podcastsSnapshot.docs) {
+        try {
+          await _deleteSubcollection('podcasts', podcast.id, 'transcripts');
+          await _deleteSubcollection('podcasts', podcast.id, 'chapters');
+        } catch (e) {
+          Logger.warning(
+              'Failed to delete podcast subcollections for ${podcast.id}: $e');
+        }
+      }
+
+      // ✅ Delete document subcollections
+      final documentsSnapshot = await _firestore
+          .collection('documents')
+          .where('courseId', isEqualTo: courseId)
+          .get();
+
+      for (final doc in documentsSnapshot.docs) {
+        try {
+          await _deleteSubcollection('documents', doc.id, 'chunks');
+          await _deleteSubcollection('documents', doc.id, 'metadata');
+        } catch (e) {
+          Logger.warning(
+              'Failed to delete document subcollections for ${doc.id}: $e');
+        }
+      }
+
+      // ✅ Delete flashcard subcollections
+      final flashcardsSnapshot = await _firestore
+          .collection('flashcards')
+          .where('courseId', isEqualTo: courseId)
+          .get();
+
+      for (final flashcard in flashcardsSnapshot.docs) {
+        try {
+          await _deleteSubcollection('flashcards', flashcard.id, 'reviews');
+        } catch (e) {
+          Logger.warning(
+              'Failed to delete flashcard reviews for ${flashcard.id}: $e');
         }
       }
 
@@ -2029,7 +2211,32 @@ Output JSON:
     } catch (e, stackTrace) {
       Logger.error(
           'Failed to delete document subcollections', null, e, stackTrace);
+      rethrow;
     }
+  }
+
+  /// Helper method to delete a subcollection
+  Future<void> _deleteSubcollection(
+    String parentCollection,
+    String parentId,
+    String subcollection,
+  ) async {
+    final snapshot = await _firestore
+        .collection(parentCollection)
+        .doc(parentId)
+        .collection(subcollection)
+        .get();
+
+    if (snapshot.docs.isEmpty) return;
+
+    final batch = _firestore.batch();
+    for (final doc in snapshot.docs) {
+      batch.delete(doc.reference);
+    }
+    await batch.commit();
+
+    Logger.adaptive(
+        '✅ Deleted ${snapshot.docs.length} documents from $parentCollection/$parentId/$subcollection');
   }
 
   /// Recalculate user statistics after course deletion

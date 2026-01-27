@@ -903,38 +903,88 @@ class _CourseDetailScreenState extends State<CourseDetailScreen>
     });
   }
 
-  void _deleteCourse() {
-    showDialog(
+  Future<void> _deleteCourse() async {
+    // Show confirmation dialog and wait for user response
+    final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Delete Course'),
-        content:
-            Text('Are you sure you want to delete "${widget.course.title}"?'),
+        content: Text(
+          'Are you sure you want to delete "${widget.course.title}"?\n\n'
+          'This will permanently delete all lessons, flashcards, progress, '
+          'and related content. This action cannot be undone.',
+        ),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(context),
+            onPressed: () => Navigator.pop(context, false),
             child: const Text('Cancel'),
           ),
           ElevatedButton(
-            onPressed: () {
-              Navigator.pop(context); // Close dialog
-              Navigator.pop(context); // Close screen
-              context
-                  .read<AdaptiveLearningProvider>()
-                  .deleteCourse(widget.course.id);
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(
-                  content: Text('Course "${widget.course.title}" deleted'),
-                  backgroundColor: AppTheme.successColor,
-                ),
-              );
-            },
-            style:
-                ElevatedButton.styleFrom(backgroundColor: AppTheme.errorColor),
+            onPressed: () => Navigator.pop(context, true),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppTheme.errorColor,
+            ),
             child: const Text('Delete'),
           ),
         ],
       ),
     );
+
+    // User cancelled deletion
+    if (confirmed != true) return;
+
+    // Show loading dialog
+    if (!mounted) return;
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (context) => const Center(
+        child: CircularProgressIndicator(),
+      ),
+    );
+
+    try {
+      // ✅ AWAIT the deletion - don't navigate until complete
+      await context
+          .read<AdaptiveLearningProvider>()
+          .deleteCourse(widget.course.id);
+
+      // Check if widget is still mounted before using context
+      if (!mounted) return;
+
+      // Close loading dialog
+      Navigator.pop(context);
+
+      // Close course detail screen
+      Navigator.pop(context);
+
+      // Show success message
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Course "${widget.course.title}" deleted successfully'),
+          backgroundColor: AppTheme.successColor,
+        ),
+      );
+    } catch (e) {
+      // Check if widget is still mounted before using context
+      if (!mounted) return;
+
+      // Close loading dialog
+      Navigator.pop(context);
+
+      // ✅ Show error to user with details
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Failed to delete course: ${e.toString()}'),
+          backgroundColor: AppTheme.errorColor,
+          duration: const Duration(seconds: 5),
+          action: SnackBarAction(
+            label: 'Dismiss',
+            textColor: Colors.white,
+            onPressed: () {},
+          ),
+        ),
+      );
+    }
   }
 }
