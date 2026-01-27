@@ -104,8 +104,21 @@ class AIConfig {
         : dotenv.env['OPENAI_API_KEY'] ?? '';
   }
 
-  static const String openAIModel =
-      'gpt-4o'; // Latest GPT-4.1 equivalent (most powerful)
+  // Dynamic model selection - can be changed at runtime by IntelligentModelRouter
+  static String _currentOpenAIModel = 'gpt-4o';
+
+  static String get openAIModel => _currentOpenAIModel;
+
+  /// Set OpenAI model dynamically (used by IntelligentModelRouter)
+  static void setOpenAIModel(String model) {
+    _currentOpenAIModel = model;
+  }
+
+  /// Reset to default model
+  static void resetOpenAIModel() {
+    _currentOpenAIModel = 'gpt-4o';
+  }
+
   static const String openAIImageModel = 'dall-e-3'; // Primary image generation
   static const String openAIBaseUrl = 'https://api.openai.com/v1';
 
