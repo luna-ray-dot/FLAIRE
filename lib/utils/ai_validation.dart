@@ -419,52 +419,79 @@ class AIValidation {
   ///
   /// Ensures all required fields exist and have valid values
   static Map<String, dynamic>? validateFlashcard(Map<String, dynamic> card) {
-    // Required fields
-    final requiredFields = [
-      'concept',
-      'conceptNotes',
-      'question',
-      'options',
-      'correctAnswer',
-    ];
+    // ═══════════════════════════════════════════════════════════════════════
+    // 🎯 COVERAGE-FIRST VALIDATION - Accept cards with auto-fix, only reject CRITICAL failures
+    // ═══════════════════════════════════════════════════════════════════════
 
     // ✅ FIX: Debug logging to see which fields are present
     print(
         '   🔍 DEBUG validateFlashcard: Checking card with keys: ${card.keys.toList()}');
 
-    for (final field in requiredFields) {
+    // Check for CRITICAL missing fields only (concept, question, options)
+    // ConceptNotes can be auto-generated if missing
+    final criticalFields = ['concept', 'question', 'options', 'correctAnswer'];
+    for (final field in criticalFields) {
       if (!card.containsKey(field) || card[field] == null) {
-        print('   ❌ DEBUG validateFlashcard: Missing required field "$field"');
-        Logger.warning('Flashcard missing required field: $field');
-        return null;
+        print('   ❌ DEBUG validateFlashcard: Missing CRITICAL field "$field"');
+        Logger.warning('Flashcard missing critical field: $field');
+        return null; // Only reject if critical field missing
       }
+    }
+
+    // Auto-fix missing conceptNotes (non-critical)
+    if (!card.containsKey('conceptNotes') || card['conceptNotes'] == null) {
+      print(
+          '   ⚠️ DEBUG validateFlashcard: Missing conceptNotes - auto-generating from concept');
+      card['conceptNotes'] = 'Learn about: ${card['concept']}';
+      card['_qualityWarning'] = 'conceptNotes auto-generated';
     }
 
     // Validate concept (non-empty string)
     if (card['concept'] is! String || (card['concept'] as String).isEmpty) {
       print('   ❌ DEBUG validateFlashcard: Invalid concept');
       Logger.warning('Invalid flashcard concept');
-      return null;
+      return null; // Critical - must have valid concept
     }
 
-    // Validate conceptNotes (minimum length for quality)
+    // Validate conceptNotes (warn if short, but don't reject)
     if (card['conceptNotes'] is! String ||
         (card['conceptNotes'] as String).length < 50) {
       print(
-          '   ⚠️ DEBUG validateFlashcard: ConceptNotes too short: ${(card['conceptNotes'] as String?)?.length ?? 0} chars');
+          '   ⚠️ DEBUG validateFlashcard: ConceptNotes short: ${(card['conceptNotes'] as String?)?.length ?? 0} chars (accepting with warning)');
       Logger.warning(
-          'ConceptNotes too short: ${(card['conceptNotes'] as String?)?.length ?? 0} chars');
-      // Don't reject, but flag for review
+          'ConceptNotes short: ${(card['conceptNotes'] as String?)?.length ?? 0} chars');
+      // ✅ ACCEPT card but flag for enhancement
       card['_qualityWarning'] = 'conceptNotes may be insufficient';
+      card['needsEnhancement'] = true;
     }
 
-    // Validate options (must be list of 4)
-    if (card['options'] is! List || (card['options'] as List).length != 4) {
+    // Validate options (must be list of 4) - Try to fix if possible
+    if (card['options'] is! List) {
+      print('   ❌ DEBUG validateFlashcard: options is not a List');
+      Logger.warning('options field is not a List');
+      return null; // Critical - must be a List
+    }
+
+    var optionsList = card['options'] as List;
+    if (optionsList.length < 2) {
       print(
-          '   ❌ DEBUG validateFlashcard: Invalid options count: ${(card['options'] as List?)?.length ?? 0}');
-      Logger.warning(
-          'Invalid options count: ${(card['options'] as List?)?.length ?? 0}');
-      return null;
+          '   ❌ DEBUG validateFlashcard: Too few options: ${optionsList.length} (minimum 2 required)');
+      Logger.warning('Too few options: ${optionsList.length}');
+      return null; // Critical - need at least 2 options
+    } else if (optionsList.length < 4) {
+      print(
+          '   ⚠️ DEBUG validateFlashcard: Only ${optionsList.length} options, padding to 4');
+      // Auto-pad to 4 options
+      while (optionsList.length < 4) {
+        optionsList.add('Option ${optionsList.length + 1}');
+      }
+      card['_qualityWarning'] = 'options were auto-padded to 4';
+      card['needsEnhancement'] = true;
+    } else if (optionsList.length > 4) {
+      print(
+          '   ⚠️ DEBUG validateFlashcard: Too many options (${optionsList.length}), keeping first 4');
+      card['options'] = optionsList.sublist(0, 4);
+      card['_qualityWarning'] = 'options were truncated to 4';
     }
 
     // Validate correctAnswer (0-3 for 4 options)
@@ -481,42 +508,58 @@ class AIValidation {
           print(
               '   ✅ DEBUG validateFlashcard: Fixed correctAnswer from string "$correctAnswer" to int $parsed');
         } else {
-          return null;
+          // Default to 0 instead of rejecting
+          print(
+              '   ⚠️ DEBUG validateFlashcard: Setting correctAnswer to 0 (default)');
+          card['correctAnswer'] = 0;
+          card['_qualityWarning'] = 'correctAnswer defaulted to 0';
+          card['needsEnhancement'] = true;
         }
       } else {
-        return null;
+        // Default to 0 instead of rejecting
+        print(
+            '   ⚠️ DEBUG validateFlashcard: Setting correctAnswer to 0 (default)');
+        card['correctAnswer'] = 0;
+        card['_qualityWarning'] = 'correctAnswer defaulted to 0';
+        card['needsEnhancement'] = true;
       }
     }
 
-    // Ensure all options are strings
+    // Ensure all options are strings (already have options from card)
     final options = card['options'] as List;
     for (int i = 0; i < options.length; i++) {
       if (options[i] is! String || (options[i] as String).isEmpty) {
-        print('   ❌ DEBUG validateFlashcard: Invalid option at index $i');
-        Logger.warning('Invalid option at index $i');
-        return null;
+        print(
+            '   ⚠️ DEBUG validateFlashcard: Invalid option at index $i - converting to string');
+        // Try to convert to string instead of rejecting
+        options[i] = options[i]?.toString() ?? 'Option ${i + 1}';
+        card['_qualityWarning'] = 'Some options were auto-fixed';
+        card['needsEnhancement'] = true;
       }
     }
 
-    // Validate no duplicate options
+    // Validate no duplicate options (warn but don't reject)
     final uniqueOptions =
         options.map((o) => o.toString().toLowerCase().trim()).toSet();
     if (uniqueOptions.length != options.length) {
-      print('   ⚠️ DEBUG validateFlashcard: Duplicate options detected');
+      print(
+          '   ⚠️ DEBUG validateFlashcard: Duplicate options detected (accepting with warning)');
       Logger.warning('Duplicate options detected');
       card['_qualityWarning'] = 'Possible duplicate options';
+      card['needsEnhancement'] = true;
     }
 
-    // Validate correct answer is different from wrong answers
+    // Validate correct answer is different from wrong answers (warn but don't reject)
     final correctText =
         options[card['correctAnswer'] as int].toString().toLowerCase().trim();
     for (int i = 0; i < options.length; i++) {
       if (i != card['correctAnswer'] &&
           options[i].toString().toLowerCase().trim() == correctText) {
         print(
-            '   ❌ DEBUG validateFlashcard: Correct answer duplicated in options');
+            '   ⚠️ DEBUG validateFlashcard: Correct answer duplicated in options (accepting with warning)');
         Logger.warning('Correct answer duplicated in options');
-        return null;
+        card['_qualityWarning'] = 'Correct answer appears in distractors';
+        card['needsEnhancement'] = true;
       }
     }
 
