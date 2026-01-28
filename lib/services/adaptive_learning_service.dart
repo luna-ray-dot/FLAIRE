@@ -1757,6 +1757,7 @@ Output JSON:
         'resourceId': courseId,
         'resourceTitle': courseData['title'] ?? 'Unknown',
         'resourceData': courseData, // Snapshot of course for recovery
+        'userId': deletedBy, // Required by Firestore rules for permission check
         'deletedBy': deletedBy,
         'deletedAt': FieldValue.serverTimestamp(),
         'reason': 'user_requested',
