@@ -35,6 +35,7 @@ class StudyScreen extends StatefulWidget {
 
 class _StudyScreenState extends State<StudyScreen> {
   bool _cleanupDone = false;
+  bool _isRefreshing = false; // ✅ FIX: Add refresh state indicator
 
   @override
   void initState() {
@@ -43,16 +44,39 @@ class _StudyScreenState extends State<StudyScreen> {
   }
 
   Future<void> _loadData() async {
-    // Run cleanup ONCE on first load
-    if (!_cleanupDone) {
-      await _cleanupDuplicateCourses();
-      _cleanupDone = true;
+    // ✅ FIX: Set refreshing state
+    if (mounted) {
+      setState(() {
+        _isRefreshing = true;
+      });
     }
 
-    await Future.wait([
-      context.read<StudyProvider>().loadRecentSessions(),
-      context.read<DocumentProvider>().loadCourses(),
-    ]);
+    try {
+      // Run cleanup ONCE on first load
+      if (!_cleanupDone) {
+        await _cleanupDuplicateCourses();
+        _cleanupDone = true;
+      }
+
+      await Future.wait([
+        context.read<StudyProvider>().loadRecentSessions(),
+        context.read<DocumentProvider>().loadCourses(),
+      ]);
+
+      // ✅ FIX: Force UI refresh after data loads
+      if (mounted) {
+        setState(() {
+          _isRefreshing = false;
+        });
+      }
+    } catch (e) {
+      debugPrint('Error loading data: $e');
+      if (mounted) {
+        setState(() {
+          _isRefreshing = false;
+        });
+      }
+    }
   }
 
   /// Cleanup duplicate "My Documents" courses created by the bug
@@ -551,9 +575,20 @@ class _StudyScreenState extends State<StudyScreen> {
                     ),
                   ),
                   actions: [
+                    // ✅ FIX: Refresh button with loading indicator
                     IconButton(
-                      icon: const Icon(Icons.refresh, color: Colors.white),
-                      onPressed: _loadData,
+                      icon: _isRefreshing
+                          ? const SizedBox(
+                              width: 20,
+                              height: 20,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: Colors.white,
+                              ),
+                            )
+                          : const Icon(Icons.refresh, color: Colors.white),
+                      onPressed: _isRefreshing ? null : _loadData,
+                      tooltip: _isRefreshing ? 'Refreshing...' : 'Refresh',
                     ),
                   ],
                 ),
