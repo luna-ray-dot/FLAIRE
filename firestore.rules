@@ -181,6 +181,12 @@ service cloud.firestore {
         // ✅ FIX: Allow list queries with filters (for .where('courseId', ...) queries)
         allow list: if isAuthenticated() && request.auth.uid == userId;
       }
+      
+      // ✅ FIX: Flashcard queue subcollection (for course deletion cascade)
+      match /flashcard_queue/{queueId} {
+        allow read, write: if isAuthenticated() && request.auth.uid == userId;
+        allow list: if isAuthenticated() && request.auth.uid == userId;
+      }
     }
     
     // ✅ NEW: Deletion Audit Trail - For GDPR compliance and forensics
@@ -323,6 +329,12 @@ service cloud.firestore {
       
       match /analytics/{analyticId} {
         allow read: if isAuthenticated();
+        allow write, delete: if isOwnerOfCourse(courseId);
+      }
+      
+      // ✅ FIX: Settings subcollection (for course deletion cascade)
+      match /settings/{settingId} {
+        allow read: if isOwnerOfCourse(courseId);
         allow write, delete: if isOwnerOfCourse(courseId);
       }
     }
@@ -1088,11 +1100,35 @@ service cloud.firestore {
       allow update, delete: if false;
     }
     
-    // Error logs - users can write their own, admins can read all
+    // Error logs - users can read/write their own, admins can read all
     match /error_logs/{logId} {
-      allow read: if isAdmin();
+      allow read: if isAdmin() || (isAuthenticated() && resource.data.userId == request.auth.uid);
       allow create: if isAuthenticated();
-      allow update, delete: if false; // Error logs are immutable
+      allow update, delete: if isAuthenticated() && resource.data.userId == request.auth.uid;
+    }
+    
+    // ✅ FIX: Feature usage tracking (for course deletion cascade)
+    match /feature_usage/{usageId} {
+      allow read: if isAuthenticated() && resource.data.userId == request.auth.uid;
+      allow write, delete: if isAuthenticated() && 
+        (request.resource.data.userId == request.auth.uid || resource.data.userId == request.auth.uid);
+      allow create: if isCreatingOwnResource();
+    }
+    
+    // ✅ FIX: Generation queue (for AI content generation tracking)
+    match /generation_queue/{queueId} {
+      allow read: if isAuthenticated() && resource.data.userId == request.auth.uid;
+      allow write, delete: if isAuthenticated() && 
+        (request.resource.data.userId == request.auth.uid || resource.data.userId == request.auth.uid);
+      allow create: if isCreatingOwnResource();
+    }
+    
+    // ✅ FIX: Processing jobs (for background processing tracking)
+    match /processing_jobs/{jobId} {
+      allow read: if isAuthenticated() && resource.data.userId == request.auth.uid;
+      allow write, delete: if isAuthenticated() && 
+        (request.resource.data.userId == request.auth.uid || resource.data.userId == request.auth.uid);
+      allow create: if isCreatingOwnResource();
     }
     
     // Security events - users can write their own, admins can read all
