@@ -428,8 +428,13 @@ class AIValidation {
       'correctAnswer',
     ];
 
+    // ✅ FIX: Debug logging to see which fields are present
+    print(
+        '   🔍 DEBUG validateFlashcard: Checking card with keys: ${card.keys.toList()}');
+
     for (final field in requiredFields) {
       if (!card.containsKey(field) || card[field] == null) {
+        print('   ❌ DEBUG validateFlashcard: Missing required field "$field"');
         Logger.warning('Flashcard missing required field: $field');
         return null;
       }
@@ -437,6 +442,7 @@ class AIValidation {
 
     // Validate concept (non-empty string)
     if (card['concept'] is! String || (card['concept'] as String).isEmpty) {
+      print('   ❌ DEBUG validateFlashcard: Invalid concept');
       Logger.warning('Invalid flashcard concept');
       return null;
     }
@@ -444,6 +450,8 @@ class AIValidation {
     // Validate conceptNotes (minimum length for quality)
     if (card['conceptNotes'] is! String ||
         (card['conceptNotes'] as String).length < 50) {
+      print(
+          '   ⚠️ DEBUG validateFlashcard: ConceptNotes too short: ${(card['conceptNotes'] as String?)?.length ?? 0} chars');
       Logger.warning(
           'ConceptNotes too short: ${(card['conceptNotes'] as String?)?.length ?? 0} chars');
       // Don't reject, but flag for review
@@ -452,6 +460,8 @@ class AIValidation {
 
     // Validate options (must be list of 4)
     if (card['options'] is! List || (card['options'] as List).length != 4) {
+      print(
+          '   ❌ DEBUG validateFlashcard: Invalid options count: ${(card['options'] as List?)?.length ?? 0}');
       Logger.warning(
           'Invalid options count: ${(card['options'] as List?)?.length ?? 0}');
       return null;
@@ -460,12 +470,16 @@ class AIValidation {
     // Validate correctAnswer (0-3 for 4 options)
     final correctAnswer = card['correctAnswer'];
     if (correctAnswer is! int || correctAnswer < 0 || correctAnswer > 3) {
+      print(
+          '   ❌ DEBUG validateFlashcard: Invalid correctAnswer: $correctAnswer (type: ${correctAnswer.runtimeType})');
       Logger.warning('Invalid correctAnswer: $correctAnswer');
       // Try to fix if it's a string number
       if (correctAnswer is String) {
         final parsed = int.tryParse(correctAnswer);
         if (parsed != null && parsed >= 0 && parsed <= 3) {
           card['correctAnswer'] = parsed;
+          print(
+              '   ✅ DEBUG validateFlashcard: Fixed correctAnswer from string "$correctAnswer" to int $parsed');
         } else {
           return null;
         }
@@ -478,6 +492,7 @@ class AIValidation {
     final options = card['options'] as List;
     for (int i = 0; i < options.length; i++) {
       if (options[i] is! String || (options[i] as String).isEmpty) {
+        print('   ❌ DEBUG validateFlashcard: Invalid option at index $i');
         Logger.warning('Invalid option at index $i');
         return null;
       }
@@ -487,6 +502,7 @@ class AIValidation {
     final uniqueOptions =
         options.map((o) => o.toString().toLowerCase().trim()).toSet();
     if (uniqueOptions.length != options.length) {
+      print('   ⚠️ DEBUG validateFlashcard: Duplicate options detected');
       Logger.warning('Duplicate options detected');
       card['_qualityWarning'] = 'Possible duplicate options';
     }
@@ -497,11 +513,14 @@ class AIValidation {
     for (int i = 0; i < options.length; i++) {
       if (i != card['correctAnswer'] &&
           options[i].toString().toLowerCase().trim() == correctText) {
+        print(
+            '   ❌ DEBUG validateFlashcard: Correct answer duplicated in options');
         Logger.warning('Correct answer duplicated in options');
         return null;
       }
     }
 
+    print('   ✅ DEBUG validateFlashcard: Card validated successfully!');
     return card;
   }
 
