@@ -980,11 +980,22 @@ class AIValidation {
 
     for (final card in flashcards) {
       final verification = verifyFlashcardAgainstSource(card, sourceContent);
+      final groundingScore = verification['groundingScore'] as double;
+      final issues = verification['issues'] as List;
 
-      if (verification['isValid'] == true &&
-          (verification['groundingScore'] as double) >= minGroundingScore) {
+      // ✅ FIX: Use minGroundingScore parameter instead of hardcoded isValid
+      // The isValid from verifyFlashcardAgainstSource uses hardcoded 0.4 threshold
+      // Check for critical issues separately
+      final hasCriticalIssue =
+          issues.any((i) => i.toString().contains('fabricated'));
+
+      print(
+          '   🔍 Card "${card['concept']}": grounding=${(groundingScore * 100).toInt()}%, '
+          'critical=$hasCriticalIssue, threshold=${(minGroundingScore * 100).toInt()}%');
+
+      if (groundingScore >= minGroundingScore && !hasCriticalIssue) {
         // Add verification metadata to card
-        card['_groundingScore'] = verification['groundingScore'];
+        card['_groundingScore'] = groundingScore;
         card['_sourceMatch'] = verification['sourceMatch'];
         verified.add(card);
       } else {
@@ -992,8 +1003,8 @@ class AIValidation {
         if (logDiscarded) {
           Logger.warning(
               'Discarded hallucinated flashcard: "${card['concept']}" '
-              '(grounding: ${((verification['groundingScore'] as double) * 100).toInt()}%, '
-              'issues: ${(verification['issues'] as List).join(', ')})');
+              '(grounding: ${(groundingScore * 100).toInt()}%, '
+              'issues: ${issues.join(', ')})');
         }
       }
     }

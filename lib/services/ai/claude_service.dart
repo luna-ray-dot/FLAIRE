@@ -2305,28 +2305,37 @@ Create exactly $dynamicCount exceptional, deep-learning flashcards now.
         print(
             '   ⚠️ Response was truncated (got $recoveredCards/$expectedCards cards), using LENIENT validation');
         print(
-            '   📊 Quality threshold: 30 (vs 50), Grounding threshold: 0.25 (vs 0.4)');
+            '   📊 Quality threshold: 20 (vs 30), Grounding threshold: 0.2 (vs 0.3)');
       }
 
       // Validate and enforce quality with tiered thresholds
+      // ✅ FIX: Lowered thresholds - previous values were too strict and filtered all cards
       final validated = AIValidation.validateFlashcards(parsed);
+      print('   🔍 DEBUG: After validateFlashcards: ${validated.length} cards');
+
+      // ✅ FIX: Lowered quality threshold from 50/30 to 30/20
       final quality = AIValidation.enforceQualityThreshold(
         validated,
         minScore: wasTruncated
-            ? 30
-            : 50, // LENIENT for truncated, STRICT for complete
+            ? 20
+            : 30, // LENIENT for truncated, STRICT for complete (was 30/50)
       );
+      print(
+          '   🔍 DEBUG: After enforceQualityThreshold: ${quality.length} cards');
 
       // ✅ NOTEBOOKLM-STYLE VERIFICATION LOOP
       // Verify each flashcard against source content and discard hallucinations
+      // ✅ FIX: Lowered grounding threshold from 0.4/0.25 to 0.3/0.2
       final verified = AIValidation.verifyAndFilterFlashcards(
         quality,
         content,
         minGroundingScore: wasTruncated
-            ? 0.25
-            : 0.4, // LENIENT for truncated, STRICT for complete
+            ? 0.2
+            : 0.3, // LENIENT for truncated, STRICT for complete (was 0.25/0.4)
         logDiscarded: true,
       );
+      print(
+          '   🔍 DEBUG: After verifyAndFilterFlashcards: ${verified.length} cards');
 
       // Log verification results
       if (verified.length < quality.length) {
