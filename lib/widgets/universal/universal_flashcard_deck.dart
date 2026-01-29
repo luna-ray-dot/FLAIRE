@@ -441,94 +441,95 @@ class _UniversalFlashcardDeckState extends State<UniversalFlashcardDeck>
     final isFlipped = _questionFlipped[_currentQuestionIndex] ?? false;
     final userAnswer = _userAnswers[_currentQuestionIndex];
 
-    return Column(
-      children: [
-        _buildProgressBar(),
-        Expanded(
-          child: SingleChildScrollView(
-            child: SlideTransition(
-              position: _slideAnimation,
-              child: FadeTransition(
-                opacity: _fadeAnimation,
-                child: UniversalQuestionFlashcard(
-                  question: currentQuestionData['question'],
-                  options: currentQuestionData['options'],
-                  correctAnswer: currentQuestionData['correctAnswer'],
-                  explanation: currentQuestionData['explanation'],
-                  hint: currentQuestionData['hint'],
-                  difficulty: currentQuestionData['difficulty'],
-                  questionNumber: _currentQuestionIndex + 1,
-                  totalQuestions: widget.questions.length,
-                  timeRemaining: _timeRemaining,
-                  onAnswerSelected: (answer) =>
-                      _submitAnswer(answer, _currentQuestionIndex),
-                  isAnswered: isAnswered,
-                  selectedAnswer: userAnswer,
-                  showCorrectAnswer: isAnswered && widget.showExplanations,
-                  onFlip: widget.allowFlip ? _flipCard : null,
-                  isFlipped: isFlipped,
-                  mode: widget.mode,
-                  allowFlip: widget.allowFlip,
-                  // Diagram data (Imagen 3 generated illustrations)
-                  diagramData: currentQuestionData['diagramData'] as String?,
-                  diagramMimeType:
-                      currentQuestionData['diagramMimeType'] as String?,
-                  diagramPrompt:
-                      currentQuestionData['diagramPrompt'] as String?,
-                  // Recycling metadata
-                  timesReused: currentQuestionData['timesReused'] as int?,
-                  isVariation: currentQuestionData['isVariation'] as bool?,
-                  variationNumber:
-                      currentQuestionData['variationNumber'] as int?,
-                  // Concept-test fields (LEARN-THEN-TEST model)
-                  isConceptTest:
-                      currentQuestionData['isConceptTest'] as bool? ?? false,
-                  concept: currentQuestionData['concept'] as String?,
-                  conceptNotes: currentQuestionData['conceptNotes'] as String?,
-                  example: currentQuestionData['example'] as String?,
-                  correctAnswerIndex:
-                      currentQuestionData['correctAnswerIndex'] as int?,
-                ),
+    return SingleChildScrollView(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          _buildProgressBar(),
+          SlideTransition(
+            position: _slideAnimation,
+            child: FadeTransition(
+              opacity: _fadeAnimation,
+              child: UniversalQuestionFlashcard(
+                question: currentQuestionData['question'],
+                options: currentQuestionData['options'],
+                correctAnswer: currentQuestionData['correctAnswer'],
+                explanation: currentQuestionData['explanation'],
+                hint: currentQuestionData['hint'],
+                difficulty: currentQuestionData['difficulty'],
+                questionNumber: _currentQuestionIndex + 1,
+                totalQuestions: widget.questions.length,
+                timeRemaining: _timeRemaining,
+                onAnswerSelected: (answer) =>
+                    _submitAnswer(answer, _currentQuestionIndex),
+                isAnswered: isAnswered,
+                selectedAnswer: userAnswer,
+                showCorrectAnswer: isAnswered && widget.showExplanations,
+                onFlip: widget.allowFlip ? _flipCard : null,
+                isFlipped: isFlipped,
+                mode: widget.mode,
+                allowFlip: widget.allowFlip,
+                // Diagram data (Imagen 3 generated illustrations)
+                diagramData: currentQuestionData['diagramData'] as String?,
+                diagramMimeType:
+                    currentQuestionData['diagramMimeType'] as String?,
+                diagramPrompt: currentQuestionData['diagramPrompt'] as String?,
+                // Recycling metadata
+                timesReused: currentQuestionData['timesReused'] as int?,
+                isVariation: currentQuestionData['isVariation'] as bool?,
+                variationNumber: currentQuestionData['variationNumber'] as int?,
+                // Concept-test fields (LEARN-THEN-TEST model)
+                isConceptTest:
+                    currentQuestionData['isConceptTest'] as bool? ?? false,
+                concept: currentQuestionData['concept'] as String?,
+                conceptNotes: currentQuestionData['conceptNotes'] as String?,
+                example: currentQuestionData['example'] as String?,
+                correctAnswerIndex:
+                    currentQuestionData['correctAnswerIndex'] as int?,
               ),
             ),
           ),
-        ),
-        _buildNavigationControls(),
-      ],
+          _buildNavigationControls(),
+        ],
+      ),
     );
   }
 
   Widget _buildProgressBar() {
     return Container(
-      margin: const EdgeInsets.all(16),
+      margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
       child: Column(
+        mainAxisSize: MainAxisSize.min,
         children: [
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(
-                'Question ${_currentQuestionIndex + 1} of ${widget.questions.length}',
-                style: const TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w600,
+              Flexible(
+                child: Text(
+                  'Q ${_currentQuestionIndex + 1}/${widget.questions.length}',
+                  style: const TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                  ),
+                  overflow: TextOverflow.ellipsis,
                 ),
               ),
               Text(
                 '${((_currentQuestionIndex + 1) / widget.questions.length * 100).round()}%',
                 style: TextStyle(
-                  fontSize: 16,
+                  fontSize: 14,
                   fontWeight: FontWeight.w600,
                   color: _getModeColor(),
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 4),
           LinearProgressIndicator(
             value: (_currentQuestionIndex + 1) / widget.questions.length,
             backgroundColor: Colors.grey[300],
             valueColor: AlwaysStoppedAnimation<Color>(_getModeColor()),
-            minHeight: 8,
+            minHeight: 6,
           ),
         ],
       ),
@@ -537,22 +538,24 @@ class _UniversalFlashcardDeckState extends State<UniversalFlashcardDeck>
 
   Widget _buildNavigationControls() {
     return Container(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
       child: Wrap(
-        spacing: 8,
-        runSpacing: 8,
+        spacing: 6,
+        runSpacing: 6,
         alignment: WrapAlignment.center,
         children: [
           ElevatedButton.icon(
             onPressed: _currentQuestionIndex > 0 ? _previousQuestion : null,
-            icon: const Icon(Icons.arrow_back, size: 18),
-            label: const Text('Prev'),
+            icon: const Icon(Icons.arrow_back, size: 16),
+            label: const Text('Prev', style: TextStyle(fontSize: 12)),
             style: ElevatedButton.styleFrom(
               backgroundColor: Colors.grey[600],
               foregroundColor: Colors.white,
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              minimumSize: Size.zero,
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
               shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(20),
+                borderRadius: BorderRadius.circular(16),
               ),
             ),
           ),
@@ -563,18 +566,21 @@ class _UniversalFlashcardDeckState extends State<UniversalFlashcardDeck>
                 _questionFlipped[_currentQuestionIndex] ?? false
                     ? Icons.flip
                     : Icons.flip_camera_ios,
-                size: 18,
+                size: 16,
               ),
-              label: Text(_questionFlipped[_currentQuestionIndex] ?? false
-                  ? 'Question'
-                  : 'Answer'),
+              label: Text(
+                _questionFlipped[_currentQuestionIndex] ?? false ? 'Q' : 'A',
+                style: const TextStyle(fontSize: 12),
+              ),
               style: ElevatedButton.styleFrom(
                 backgroundColor: Colors.amber[600],
                 foregroundColor: Colors.white,
                 padding:
-                    const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                minimumSize: Size.zero,
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                 shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(20),
+                  borderRadius: BorderRadius.circular(16),
                 ),
               ),
             ),
@@ -582,14 +588,16 @@ class _UniversalFlashcardDeckState extends State<UniversalFlashcardDeck>
             onPressed: _currentQuestionIndex < widget.questions.length - 1
                 ? _nextQuestion
                 : null,
-            icon: const Icon(Icons.arrow_forward, size: 18),
-            label: const Text('Next'),
+            icon: const Icon(Icons.arrow_forward, size: 16),
+            label: const Text('Next', style: TextStyle(fontSize: 12)),
             style: ElevatedButton.styleFrom(
               backgroundColor: _getModeColor(),
               foregroundColor: Colors.white,
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              minimumSize: Size.zero,
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
               shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(20),
+                borderRadius: BorderRadius.circular(16),
               ),
             ),
           ),
