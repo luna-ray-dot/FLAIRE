@@ -113,7 +113,14 @@ class _StudyScreenState extends State<StudyScreen> {
       final documentProvider = context.read<DocumentProvider>();
 
       // Reload courses to get newly created course
-      Logger.info('Reloading courses after document upload...');
+      Logger.info('🔄 Reloading courses after document upload...');
+      await documentProvider.loadCourses();
+
+      // Give Firestore a moment to propagate the changes
+      await Future.delayed(const Duration(milliseconds: 500));
+
+      // Force another reload to ensure we have the latest data
+      Logger.info('🔄 Doing second reload to ensure fresh data...');
       await documentProvider.loadCourses();
 
       if (!mounted) return;
