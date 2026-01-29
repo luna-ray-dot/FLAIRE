@@ -226,6 +226,19 @@ class Flashcard {
     this.occlusionRegions,
   });
 
+  /// Helper method to convert difficulty from both string and numeric formats
+  static String _parseDifficulty(dynamic value) {
+    if (value is String) return value;
+    if (value is num) {
+      // Convert numeric difficulty to string representation
+      // 0.0-0.5 = easy, 0.6-1.5 = medium, 1.6+ = hard
+      if (value <= 0.5) return 'easy';
+      if (value <= 1.5) return 'medium';
+      return 'hard';
+    }
+    return 'medium'; // default
+  }
+
   /// Create from map
   factory Flashcard.fromMap(Map<String, dynamic> map) {
     return Flashcard(
@@ -233,7 +246,7 @@ class Flashcard {
       question: map['question'] ?? map['conceptNotes'] ?? '',
       answer: map['answer'] ?? '',
       type: map['type'] ?? 'concept_test',
-      difficulty: map['difficulty'] ?? 'medium',
+      difficulty: _parseDifficulty(map['difficulty']),
       isReview: map['isReview'] ?? false,
       originalCardId: map['originalCardId'],
       hints: List<String>.from(map['hints'] ?? []),
