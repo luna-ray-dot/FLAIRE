@@ -57,6 +57,14 @@ class StudyProvider extends ChangeNotifier {
     _currentFlashcards.clear();
 
     try {
+      print('🔍 DEBUG loadFlashcardsForSession called:');
+      print('   - userId: $userId');
+      print('   - subjectId: $subjectId');
+      print('   - topic: $topic');
+      print('   - sessionId: $sessionId');
+      print('   - courseId: $courseId');
+      print('   - limit: $limit');
+
       Logger.info(
         'Loading flashcards for session - userId: $userId, subjectId: $subjectId, topic: $topic, sessionId: $sessionId, courseId: $courseId, limit: $limit',
         'StudyProvider',
@@ -68,26 +76,47 @@ class StudyProvider extends ChangeNotifier {
           .collection('flashcards')
           .where('userId', isEqualTo: userId);
 
+      print('🔍 DEBUG: Base query created with userId filter');
+
       // Prioritize courseId for filtering if available
       if (courseId != null && courseId.isNotEmpty) {
         query = query.where('courseId', isEqualTo: courseId);
+        print('✅ DEBUG: Filtering by courseId: $courseId');
         Logger.debug('🔍 Filtering by courseId: $courseId', 'StudyProvider');
       } else {
         // Fallback to subjectId filtering
         query = query.where('subjectId', isEqualTo: subjectId);
+        print('⚠️ DEBUG: Filtering by subjectId: $subjectId (FALLBACK)');
         Logger.debug('🔍 Filtering by subjectId: $subjectId', 'StudyProvider');
       }
 
       // If topic specified, filter by topic
       if (topic != null && topic.isNotEmpty && topic != 'All Topics') {
         query = query.where('topic', isEqualTo: topic);
+        print('🔍 DEBUG: Filtering by topic: $topic');
         Logger.debug('Filtering by topic: $topic', 'StudyProvider');
       }
 
       // Order by next review date for SRS-based ordering
       query = query.orderBy('nextReviewDate').limit(limit);
 
+      print('🔍 DEBUG: Executing Firestore query...');
       final snapshot = await query.get();
+
+      print('📊 DEBUG: Query completed!');
+      print('   - Documents found: ${snapshot.docs.length}');
+      print('   - Is empty: ${snapshot.docs.isEmpty}');
+
+      if (snapshot.docs.isNotEmpty) {
+        print('   - First doc ID: ${snapshot.docs.first.id}');
+        final data = snapshot.docs.first.data() as Map<String, dynamic>?;
+        if (data != null) {
+          print('   - First doc data keys: ${data.keys.toList()}');
+          print('   - First doc courseId: ${data['courseId']}');
+          print('   - First doc subjectId: ${data['subjectId']}');
+          print('   - First doc subject: ${data['subject']}');
+        }
+      }
 
       Logger.info(
         'Flashcards query completed - docsFound: ${snapshot.docs.length}, isEmpty: ${snapshot.docs.isEmpty}',
