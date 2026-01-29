@@ -1,16 +1,12 @@
 // ignore_for_file: duplicate_import
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 import '../../providers/study_provider.dart';
 import '../../models/flashcard.dart';
 import '../../models/subject.dart';
-import '../../models/group.dart';
 import '../../providers/gradient_theme_provider.dart';
 import '../../widgets/ui/glass_card.dart';
 import '../../config/responsive_typography.dart';
-import '../../services/group_chat_service.dart';
-import '../../theme/app_theme.dart';
 // duplicate import removed
 
 class FlashcardPlayerScreen extends StatefulWidget {
@@ -108,21 +104,6 @@ class _FlashcardPlayerScreenState extends State<FlashcardPlayerScreen>
     }
   }
 
-  void _previousCard() {
-    if (_currentIndex > 0) {
-      setState(() {
-        _currentIndex--;
-        _isFlipped = false;
-        _showAnswer = false;
-      });
-      _flipController.reset();
-      _pageController.previousPage(
-        duration: const Duration(milliseconds: 300),
-        curve: Curves.easeInOut,
-      );
-    }
-  }
-
   void _completeSession() {
     final int correctCount = _ratings.values
         .where(
@@ -160,21 +141,6 @@ class _FlashcardPlayerScreenState extends State<FlashcardPlayerScreen>
     );
   }
 
-  // Show group selector bottom sheet
-  void _showGroupSelector() async {
-    final currentFlashcard = widget.flashcards[_currentIndex];
-
-    showModalBottomSheet(
-      context: context,
-      backgroundColor: Colors.transparent,
-      isScrollControlled: true,
-      builder: (context) => _GroupSelectorSheet(
-        flashcard: currentFlashcard,
-        subject: widget.subject,
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final gradientProvider = context.watch<GradientThemeProvider>();
@@ -190,16 +156,6 @@ class _FlashcardPlayerScreenState extends State<FlashcardPlayerScreen>
         ),
         elevation: 0,
         iconTheme: const IconThemeData(color: Colors.white),
-        actions: [
-          // Share to Group button
-          IconButton(
-            icon: const Icon(Icons.share),
-            tooltip: 'Share to Group',
-            onPressed: _showGroupSelector,
-          ),
-          Text('${_currentIndex + 1}/${widget.flashcards.length}'),
-          const SizedBox(width: 16),
-        ],
       ),
       body: AnimatedContainer(
         duration: const Duration(milliseconds: 500),
@@ -243,39 +199,22 @@ class _FlashcardPlayerScreenState extends State<FlashcardPlayerScreen>
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    // Navigation buttons
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        IconButton(
-                          onPressed: _currentIndex > 0 ? _previousCard : null,
-                          icon: const Icon(Icons.arrow_back),
-                        ),
-                        Flexible(
-                          child: Text(
-                            'Card ${_currentIndex + 1} of ${widget.flashcards.length}',
-                            style: ResponsiveTypography.body1(context),
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                        IconButton(
-                          onPressed:
-                              _currentIndex < widget.flashcards.length - 1
-                                  ? _nextCard
-                                  : null,
-                          icon: const Icon(Icons.arrow_forward),
-                        ),
-                      ],
+                    // Card counter
+                    Text(
+                      'Card ${_currentIndex + 1} of ${widget.flashcards.length}',
+                      style: ResponsiveTypography.body1(context).copyWith(
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
 
-                    const SizedBox(height: 16),
+                    const SizedBox(height: 24),
 
                     // Rating buttons
                     if (_showAnswer) ...[
-                      AppTheme.gradientText(
+                      Text(
                         'How well did you know this?',
                         style: ResponsiveTypography.body1(context).copyWith(
-                          fontWeight: FontWeight.bold,
+                          fontWeight: FontWeight.w600,
                         ),
                       ),
                       const SizedBox(height: 16),
@@ -368,85 +307,49 @@ class _FlashcardPlayerScreenState extends State<FlashcardPlayerScreen>
   }
 
   Widget _buildCardFront(Flashcard flashcard) {
-    return Column(
-      mainAxisAlignment: MainAxisAlignment.center,
-      children: [
-        Icon(
-          Icons.quiz,
-          size: 48,
-          color: Theme.of(context).colorScheme.primary,
-        ),
-        const SizedBox(height: 24),
-        Text(
-          'Question',
-          style: ResponsiveTypography.body1(context).copyWith(
-            color: Theme.of(context).colorScheme.primary,
-            fontWeight: FontWeight.bold,
+    return SingleChildScrollView(
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          const SizedBox(height: 24),
+          Text(
+            flashcard.front,
+            style: ResponsiveTypography.headline3(context).copyWith(
+              fontWeight: FontWeight.w500,
+            ),
+            textAlign: TextAlign.center,
           ),
-        ),
-        const SizedBox(height: 16),
-        Text(
-          flashcard.front,
-          style: ResponsiveTypography.headline3(context).copyWith(
-            fontWeight: FontWeight.w500,
+          const SizedBox(height: 32),
+          Text(
+            'Tap to reveal answer',
+            style: ResponsiveTypography.body2(context).copyWith(
+              color: Theme.of(context)
+                  .colorScheme
+                  .onSurface
+                  .withValues(alpha: 0.6),
+            ),
           ),
-          textAlign: TextAlign.center,
-        ),
-        const SizedBox(height: 24),
-        Text(
-          'Tap to reveal answer',
-          style: ResponsiveTypography.body2(context).copyWith(
-            color:
-                Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.6),
-          ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 
   Widget _buildCardBack(Flashcard flashcard) {
-    return Column(
-      mainAxisAlignment: MainAxisAlignment.center,
-      children: [
-        Icon(
-          Icons.lightbulb,
-          size: 48,
-          color: Theme.of(context).colorScheme.secondary,
-        ),
-        const SizedBox(height: 24),
-        Text(
-          'Answer',
-          style: ResponsiveTypography.body1(context).copyWith(
-            color: Theme.of(context).colorScheme.secondary,
-            fontWeight: FontWeight.bold,
-          ),
-        ),
-        const SizedBox(height: 16),
-        Text(
-          flashcard.back,
-          style: ResponsiveTypography.headline3(context).copyWith(
-            fontWeight: FontWeight.w500,
-          ),
-          textAlign: TextAlign.center,
-        ),
-        if (flashcard.topic.isNotEmpty) ...[
-          const SizedBox(height: 16),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-            decoration: BoxDecoration(
-              color: Theme.of(context).colorScheme.primaryContainer,
-              borderRadius: BorderRadius.circular(16),
+    return SingleChildScrollView(
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          const SizedBox(height: 24),
+          Text(
+            flashcard.back,
+            style: ResponsiveTypography.headline3(context).copyWith(
+              fontWeight: FontWeight.w500,
             ),
-            child: Text(
-              flashcard.topic,
-              style: ResponsiveTypography.body2(context).copyWith(
-                color: Theme.of(context).colorScheme.onPrimaryContainer,
-                fontWeight: FontWeight.w500,
-              ),
-            ),
+            textAlign: TextAlign.center,
           ),
+          const SizedBox(height: 24),
         ],
-      ],
+      ),
     );
   }
 
@@ -529,272 +432,6 @@ class _FlashcardPlayerScreenState extends State<FlashcardPlayerScreen>
               overflow: TextOverflow.ellipsis,
             ),
           ],
-        ],
-      ),
-    );
-  }
-}
-
-/// Group Selector Bottom Sheet
-class _GroupSelectorSheet extends StatefulWidget {
-  final Flashcard flashcard;
-  final Subject subject;
-
-  const _GroupSelectorSheet({
-    required this.flashcard,
-    required this.subject,
-  });
-
-  @override
-  State<_GroupSelectorSheet> createState() => _GroupSelectorSheetState();
-}
-
-class _GroupSelectorSheetState extends State<_GroupSelectorSheet> {
-  List<Group> _userGroups = [];
-  bool _isLoading = true;
-  bool _isSharing = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _loadUserGroups();
-  }
-
-  Future<void> _loadUserGroups() async {
-    try {
-      final userId = FirebaseAuth.instance.currentUser?.uid;
-      if (userId == null) {
-        setState(() {
-          _isLoading = false;
-        });
-        return;
-      }
-
-      final groupChatService = GroupChatService();
-      final querySnapshot = await groupChatService.firestore
-          .collection('groups')
-          .where('members', arrayContains: userId)
-          .get();
-
-      final groups =
-          querySnapshot.docs.map((doc) => Group.fromFirestore(doc)).toList();
-
-      if (mounted) {
-        setState(() {
-          _userGroups = groups;
-          _isLoading = false;
-        });
-      }
-    } catch (e) {
-      if (mounted) {
-        setState(() {
-          _isLoading = false;
-        });
-      }
-    }
-  }
-
-  Future<void> _shareToGroup(Group group) async {
-    setState(() {
-      _isSharing = true;
-    });
-
-    try {
-      final userId = FirebaseAuth.instance.currentUser?.uid;
-      if (userId == null) return;
-
-      final groupChatService = GroupChatService();
-
-      // Get card count from the deck
-      final deckSnapshot = await groupChatService.firestore
-          .collection('flashcards')
-          .where('deckId', isEqualTo: widget.flashcard.deckId)
-          .get();
-
-      final cardCount = deckSnapshot.docs.length;
-
-      await groupChatService.shareFlashcard(
-        groupId: group.id,
-        senderId: userId,
-        flashcardId: widget.flashcard.id,
-        deckId: widget.flashcard.deckId,
-        deckName: widget.subject.name,
-        subject: widget.subject.name,
-        question: widget.flashcard.front,
-        cardCount: cardCount,
-      );
-
-      if (mounted) {
-        Navigator.pop(context);
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Shared to ${group.name}'),
-            backgroundColor: AppTheme.successColor,
-            behavior: SnackBarBehavior.floating,
-          ),
-        );
-      }
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Failed to share: $e'),
-            backgroundColor: AppTheme.errorColor,
-            behavior: SnackBarBehavior.floating,
-          ),
-        );
-      }
-    } finally {
-      if (mounted) {
-        setState(() {
-          _isSharing = false;
-        });
-      }
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      decoration: const BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      padding: EdgeInsets.only(
-        bottom: MediaQuery.of(context).viewInsets.bottom,
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          // Handle bar
-          Container(
-            margin: const EdgeInsets.only(top: 12),
-            width: 40,
-            height: 4,
-            decoration: BoxDecoration(
-              color: Colors.grey[300],
-              borderRadius: BorderRadius.circular(2),
-            ),
-          ),
-
-          // Header
-          Padding(
-            padding: const EdgeInsets.all(20),
-            child: Row(
-              children: [
-                Container(
-                  padding: const EdgeInsets.all(8),
-                  decoration: BoxDecoration(
-                    gradient: AppTheme.primaryGradient,
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: const Icon(Icons.share, color: Colors.white, size: 24),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Share to Group',
-                        style: AppTheme.headline2.copyWith(
-                          color: AppTheme.textPrimary,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        'Select a group to share this flashcard',
-                        style: AppTheme.bodySmall.copyWith(
-                          color: AppTheme.textSecondary,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-
-          const Divider(height: 1),
-
-          // Group list
-          if (_isLoading)
-            const Padding(
-              padding: EdgeInsets.all(40),
-              child: CircularProgressIndicator(),
-            )
-          else if (_userGroups.isEmpty)
-            Padding(
-              padding: const EdgeInsets.all(40),
-              child: Column(
-                children: [
-                  Icon(Icons.groups_outlined,
-                      size: 64, color: Colors.grey[400]),
-                  const SizedBox(height: 16),
-                  Text(
-                    'No groups yet',
-                    style: AppTheme.headline3.copyWith(
-                      color: AppTheme.textSecondary,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    'Join a group to share flashcards',
-                    style: AppTheme.bodySmall.copyWith(
-                      color: AppTheme.textSecondary,
-                    ),
-                  ),
-                ],
-              ),
-            )
-          else
-            Flexible(
-              child: ListView.builder(
-                shrinkWrap: true,
-                itemCount: _userGroups.length,
-                padding: const EdgeInsets.symmetric(vertical: 8),
-                itemBuilder: (context, index) {
-                  final group = _userGroups[index];
-                  return ListTile(
-                    leading: CircleAvatar(
-                      backgroundColor:
-                          AppTheme.primaryColor.withValues(alpha: 0.1),
-                      child: Text(
-                        group.icon,
-                        style: const TextStyle(fontSize: 24),
-                      ),
-                    ),
-                    title: Text(
-                      group.name,
-                      style: AppTheme.bodyLarge.copyWith(
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    subtitle: Text(
-                      '${group.memberCount} members • ${group.subject}',
-                      style: AppTheme.bodySmall.copyWith(
-                        color: AppTheme.textSecondary,
-                      ),
-                    ),
-                    trailing: _isSharing
-                        ? const SizedBox(
-                            width: 24,
-                            height: 24,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : Icon(
-                            Icons.arrow_forward_ios,
-                            size: 16,
-                            color: AppTheme.textSecondary,
-                          ),
-                    onTap: _isSharing ? null : () => _shareToGroup(group),
-                  );
-                },
-              ),
-            ),
-
-          // Bottom padding
-          const SizedBox(height: 20),
         ],
       ),
     );
