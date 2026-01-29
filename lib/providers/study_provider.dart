@@ -123,14 +123,36 @@ class StudyProvider extends ChangeNotifier {
         'StudyProvider',
       );
 
-      _currentFlashcards.addAll(
-        snapshot.docs
-            .map((doc) => Flashcard.fromMap({
-                  'id': doc.id,
-                  ...doc.data() as Map<String, dynamic>,
-                }))
-            .toList(),
-      );
+      print(
+          '🔄 DEBUG: Starting to map ${snapshot.docs.length} documents to Flashcard objects...');
+
+      final flashcards = <Flashcard>[];
+      for (var i = 0; i < snapshot.docs.length; i++) {
+        try {
+          final doc = snapshot.docs[i];
+          final data = doc.data() as Map<String, dynamic>;
+          print('📝 DEBUG: Mapping document $i: ${doc.id}');
+          print('   - Has front: ${data.containsKey('front')}');
+          print('   - Has concept: ${data.containsKey('concept')}');
+          print('   - Has question: ${data.containsKey('question')}');
+
+          final flashcard = Flashcard.fromMap({
+            'id': doc.id,
+            ...data,
+          });
+
+          flashcards.add(flashcard);
+          print('   ✅ Successfully mapped flashcard $i');
+        } catch (e, stackTrace) {
+          print('   ❌ Error mapping document $i: $e');
+          print('   Stack trace: $stackTrace');
+        }
+      }
+
+      _currentFlashcards.addAll(flashcards);
+      print(
+          '✅ DEBUG: Added ${flashcards.length} flashcards to _currentFlashcards');
+      print('   Total in _currentFlashcards: ${_currentFlashcards.length}');
 
       _error = null;
 
