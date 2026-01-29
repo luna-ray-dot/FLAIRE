@@ -534,38 +534,43 @@ class _UniversalFlashcardDeckState extends State<UniversalFlashcardDeck>
   Widget _buildNavigationControls() {
     return Container(
       padding: const EdgeInsets.all(16),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      child: Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        alignment: WrapAlignment.center,
         children: [
           ElevatedButton.icon(
             onPressed: _currentQuestionIndex > 0 ? _previousQuestion : null,
-            icon: const Icon(Icons.arrow_back),
-            label: const Text('Previous'),
+            icon: const Icon(Icons.arrow_back, size: 18),
+            label: const Text('Prev'),
             style: ElevatedButton.styleFrom(
               backgroundColor: Colors.grey[600],
               foregroundColor: Colors.white,
-              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
               shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(25),
+                borderRadius: BorderRadius.circular(20),
               ),
             ),
           ),
           if (widget.allowFlip)
             ElevatedButton.icon(
               onPressed: _flipCard,
-              icon: Icon(_questionFlipped[_currentQuestionIndex] ?? false
-                  ? Icons.flip
-                  : Icons.flip_camera_ios),
+              icon: Icon(
+                _questionFlipped[_currentQuestionIndex] ?? false
+                    ? Icons.flip
+                    : Icons.flip_camera_ios,
+                size: 18,
+              ),
               label: Text(_questionFlipped[_currentQuestionIndex] ?? false
-                  ? 'Show Question'
-                  : 'Show Answer'),
+                  ? 'Question'
+                  : 'Answer'),
               style: ElevatedButton.styleFrom(
                 backgroundColor: Colors.amber[600],
                 foregroundColor: Colors.white,
                 padding:
-                    const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                 shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(25),
+                  borderRadius: BorderRadius.circular(20),
                 ),
               ),
             ),
@@ -573,14 +578,14 @@ class _UniversalFlashcardDeckState extends State<UniversalFlashcardDeck>
             onPressed: _currentQuestionIndex < widget.questions.length - 1
                 ? _nextQuestion
                 : null,
-            icon: const Icon(Icons.arrow_forward),
+            icon: const Icon(Icons.arrow_forward, size: 18),
             label: const Text('Next'),
             style: ElevatedButton.styleFrom(
               backgroundColor: _getModeColor(),
               foregroundColor: Colors.white,
-              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
               shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(25),
+                borderRadius: BorderRadius.circular(20),
               ),
             ),
           ),
