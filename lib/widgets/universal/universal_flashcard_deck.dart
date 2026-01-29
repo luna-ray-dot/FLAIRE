@@ -253,6 +253,22 @@ class _UniversalFlashcardDeckState extends State<UniversalFlashcardDeck>
   }
 
   void _nextQuestion() async {
+    // Block navigation until answer is submitted
+    final isAnswered = _questionAnswered[_currentQuestionIndex] ?? false;
+    if (!isAnswered) {
+      // Show message that user must answer first
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Please answer the question before proceeding'),
+            duration: Duration(seconds: 2),
+            backgroundColor: Colors.orange,
+          ),
+        );
+      }
+      return;
+    }
+
     if (_currentQuestionIndex < widget.questions.length - 1) {
       _goToIndex(_currentQuestionIndex + 1);
     } else {
@@ -275,6 +291,21 @@ class _UniversalFlashcardDeckState extends State<UniversalFlashcardDeck>
   }
 
   void _previousQuestion() async {
+    // Block navigation until answer is submitted (same rule for previous)
+    final isAnswered = _questionAnswered[_currentQuestionIndex] ?? false;
+    if (!isAnswered) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Please answer the question before going back'),
+            duration: Duration(seconds: 2),
+            backgroundColor: Colors.orange,
+          ),
+        );
+      }
+      return;
+    }
+
     if (_currentQuestionIndex > 0) {
       _goToIndex(_currentQuestionIndex - 1);
     }
@@ -427,6 +458,20 @@ class _UniversalFlashcardDeckState extends State<UniversalFlashcardDeck>
     };
   }
 
+  /// Handle double-tap gesture for navigation
+  void _handleDoubleTap(TapDownDetails details) {
+    final screenWidth = MediaQuery.of(context).size.width;
+    final tapX = details.globalPosition.dx;
+
+    if (tapX < screenWidth / 2) {
+      // Double tap on left side - go to previous
+      _previousQuestion();
+    } else {
+      // Double tap on right side - go to next
+      _nextQuestion();
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     if (widget.questions.isEmpty) {
@@ -441,55 +486,90 @@ class _UniversalFlashcardDeckState extends State<UniversalFlashcardDeck>
     final isFlipped = _questionFlipped[_currentQuestionIndex] ?? false;
     final userAnswer = _userAnswers[_currentQuestionIndex];
 
-    return SingleChildScrollView(
+    return GestureDetector(
+      onDoubleTapDown: _handleDoubleTap,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
           _buildProgressBar(),
-          SlideTransition(
-            position: _slideAnimation,
-            child: FadeTransition(
-              opacity: _fadeAnimation,
-              child: UniversalQuestionFlashcard(
-                question: currentQuestionData['question'],
-                options: currentQuestionData['options'],
-                correctAnswer: currentQuestionData['correctAnswer'],
-                explanation: currentQuestionData['explanation'],
-                hint: currentQuestionData['hint'],
-                difficulty: currentQuestionData['difficulty'],
-                questionNumber: _currentQuestionIndex + 1,
-                totalQuestions: widget.questions.length,
-                timeRemaining: _timeRemaining,
-                onAnswerSelected: (answer) =>
-                    _submitAnswer(answer, _currentQuestionIndex),
-                isAnswered: isAnswered,
-                selectedAnswer: userAnswer,
-                showCorrectAnswer: isAnswered && widget.showExplanations,
-                onFlip: widget.allowFlip ? _flipCard : null,
-                isFlipped: isFlipped,
-                mode: widget.mode,
-                allowFlip: widget.allowFlip,
-                // Diagram data (Imagen 3 generated illustrations)
-                diagramData: currentQuestionData['diagramData'] as String?,
-                diagramMimeType:
-                    currentQuestionData['diagramMimeType'] as String?,
-                diagramPrompt: currentQuestionData['diagramPrompt'] as String?,
-                // Recycling metadata
-                timesReused: currentQuestionData['timesReused'] as int?,
-                isVariation: currentQuestionData['isVariation'] as bool?,
-                variationNumber: currentQuestionData['variationNumber'] as int?,
-                // Concept-test fields (LEARN-THEN-TEST model)
-                isConceptTest:
-                    currentQuestionData['isConceptTest'] as bool? ?? false,
-                concept: currentQuestionData['concept'] as String?,
-                conceptNotes: currentQuestionData['conceptNotes'] as String?,
-                example: currentQuestionData['example'] as String?,
-                correctAnswerIndex:
-                    currentQuestionData['correctAnswerIndex'] as int?,
+          // Navigation hint for users
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                if (_currentQuestionIndex > 0)
+                  Text(
+                    '← Double tap left',
+                    style: TextStyle(
+                      fontSize: 10,
+                      color: Colors.grey[500],
+                      fontStyle: FontStyle.italic,
+                    ),
+                  )
+                else
+                  const SizedBox.shrink(),
+                if (_currentQuestionIndex < widget.questions.length - 1)
+                  Text(
+                    'Double tap right →',
+                    style: TextStyle(
+                      fontSize: 10,
+                      color: Colors.grey[500],
+                      fontStyle: FontStyle.italic,
+                    ),
+                  )
+                else
+                  const SizedBox.shrink(),
+              ],
+            ),
+          ),
+          Expanded(
+            child: SlideTransition(
+              position: _slideAnimation,
+              child: FadeTransition(
+                opacity: _fadeAnimation,
+                child: UniversalQuestionFlashcard(
+                  question: currentQuestionData['question'],
+                  options: currentQuestionData['options'],
+                  correctAnswer: currentQuestionData['correctAnswer'],
+                  explanation: currentQuestionData['explanation'],
+                  hint: currentQuestionData['hint'],
+                  difficulty: currentQuestionData['difficulty'],
+                  questionNumber: _currentQuestionIndex + 1,
+                  totalQuestions: widget.questions.length,
+                  timeRemaining: _timeRemaining,
+                  onAnswerSelected: (answer) =>
+                      _submitAnswer(answer, _currentQuestionIndex),
+                  isAnswered: isAnswered,
+                  selectedAnswer: userAnswer,
+                  showCorrectAnswer: isAnswered && widget.showExplanations,
+                  onFlip: widget.allowFlip ? _flipCard : null,
+                  isFlipped: isFlipped,
+                  mode: widget.mode,
+                  allowFlip: widget.allowFlip,
+                  // Diagram data (Imagen 3 generated illustrations)
+                  diagramData: currentQuestionData['diagramData'] as String?,
+                  diagramMimeType:
+                      currentQuestionData['diagramMimeType'] as String?,
+                  diagramPrompt:
+                      currentQuestionData['diagramPrompt'] as String?,
+                  // Recycling metadata
+                  timesReused: currentQuestionData['timesReused'] as int?,
+                  isVariation: currentQuestionData['isVariation'] as bool?,
+                  variationNumber:
+                      currentQuestionData['variationNumber'] as int?,
+                  // Concept-test fields (LEARN-THEN-TEST model)
+                  isConceptTest:
+                      currentQuestionData['isConceptTest'] as bool? ?? false,
+                  concept: currentQuestionData['concept'] as String?,
+                  conceptNotes: currentQuestionData['conceptNotes'] as String?,
+                  example: currentQuestionData['example'] as String?,
+                  correctAnswerIndex:
+                      currentQuestionData['correctAnswerIndex'] as int?,
+                ),
               ),
             ),
           ),
-          _buildNavigationControls(),
         ],
       ),
     );
@@ -534,76 +614,6 @@ class _UniversalFlashcardDeckState extends State<UniversalFlashcardDeck>
             backgroundColor: Colors.grey[300],
             valueColor: AlwaysStoppedAnimation<Color>(_getModeColor()),
             minHeight: 6,
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildNavigationControls() {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-      child: Wrap(
-        spacing: 6,
-        runSpacing: 6,
-        alignment: WrapAlignment.center,
-        children: [
-          ElevatedButton.icon(
-            onPressed: _currentQuestionIndex > 0 ? _previousQuestion : null,
-            icon: const Icon(Icons.arrow_back, size: 16),
-            label: const Text('Prev', style: TextStyle(fontSize: 12)),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: Colors.grey[600],
-              foregroundColor: Colors.white,
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-              minimumSize: Size.zero,
-              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(16),
-              ),
-            ),
-          ),
-          if (widget.allowFlip)
-            ElevatedButton.icon(
-              onPressed: _flipCard,
-              icon: Icon(
-                _questionFlipped[_currentQuestionIndex] ?? false
-                    ? Icons.flip
-                    : Icons.flip_camera_ios,
-                size: 16,
-              ),
-              label: Text(
-                _questionFlipped[_currentQuestionIndex] ?? false ? 'Q' : 'A',
-                style: const TextStyle(fontSize: 12),
-              ),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: Colors.amber[600],
-                foregroundColor: Colors.white,
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                minimumSize: Size.zero,
-                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(16),
-                ),
-              ),
-            ),
-          ElevatedButton.icon(
-            onPressed: _currentQuestionIndex < widget.questions.length - 1
-                ? _nextQuestion
-                : null,
-            icon: const Icon(Icons.arrow_forward, size: 16),
-            label: const Text('Next', style: TextStyle(fontSize: 12)),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: _getModeColor(),
-              foregroundColor: Colors.white,
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-              minimumSize: Size.zero,
-              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(16),
-              ),
-            ),
           ),
         ],
       ),
