@@ -237,85 +237,95 @@ class _FlashcardPlayerScreenState extends State<FlashcardPlayerScreen>
             ),
 
             // Navigation and rating buttons
-            Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                children: [
-                  // Navigation buttons
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      IconButton(
-                        onPressed: _currentIndex > 0 ? _previousCard : null,
-                        icon: const Icon(Icons.arrow_back),
-                      ),
-                      Text(
-                        'Card ${_currentIndex + 1} of ${widget.flashcards.length}',
-                        style: ResponsiveTypography.body1(context),
-                      ),
-                      IconButton(
-                        onPressed: _currentIndex < widget.flashcards.length - 1
-                            ? _nextCard
-                            : null,
-                        icon: const Icon(Icons.arrow_forward),
-                      ),
-                    ],
-                  ),
-
-                  const SizedBox(height: 16),
-
-                  // Rating buttons
-                  if (_showAnswer) ...[
-                    AppTheme.gradientText(
-                      'How well did you know this?',
-                      style: ResponsiveTypography.body1(context).copyWith(
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                    const SizedBox(height: 16),
+            SafeArea(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    // Navigation buttons
                     Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        _buildRatingButton(
-                          'Again',
-                          CardRating.again,
-                          Colors.red,
-                          Icons.refresh,
+                        IconButton(
+                          onPressed: _currentIndex > 0 ? _previousCard : null,
+                          icon: const Icon(Icons.arrow_back),
                         ),
-                        _buildRatingButton(
-                          'Hard',
-                          CardRating.hard,
-                          Colors.orange,
-                          Icons.trending_down,
+                        Flexible(
+                          child: Text(
+                            'Card ${_currentIndex + 1} of ${widget.flashcards.length}',
+                            style: ResponsiveTypography.body1(context),
+                            overflow: TextOverflow.ellipsis,
+                          ),
                         ),
-                        _buildRatingButton(
-                          'Good',
-                          CardRating.good,
-                          Colors.green,
-                          Icons.check,
-                        ),
-                        _buildRatingButton(
-                          'Easy',
-                          CardRating.easy,
-                          Colors.blue,
-                          Icons.trending_up,
+                        IconButton(
+                          onPressed:
+                              _currentIndex < widget.flashcards.length - 1
+                                  ? _nextCard
+                                  : null,
+                          icon: const Icon(Icons.arrow_forward),
                         ),
                       ],
                     ),
-                  ] else ...[
-                    ElevatedButton.icon(
-                      onPressed: _flipCard,
-                      icon: const Icon(Icons.flip),
-                      label: const Text('Show Answer'),
-                      style: ElevatedButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 32,
-                          vertical: 16,
+
+                    const SizedBox(height: 16),
+
+                    // Rating buttons
+                    if (_showAnswer) ...[
+                      AppTheme.gradientText(
+                        'How well did you know this?',
+                        style: ResponsiveTypography.body1(context).copyWith(
+                          fontWeight: FontWeight.bold,
                         ),
                       ),
-                    ),
+                      const SizedBox(height: 16),
+                      // Use Wrap instead of Row to prevent overflow
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        alignment: WrapAlignment.spaceEvenly,
+                        children: [
+                          _buildRatingButton(
+                            'Again',
+                            CardRating.again,
+                            Colors.red,
+                            Icons.refresh,
+                          ),
+                          _buildRatingButton(
+                            'Hard',
+                            CardRating.hard,
+                            Colors.orange,
+                            Icons.trending_down,
+                          ),
+                          _buildRatingButton(
+                            'Good',
+                            CardRating.good,
+                            Colors.green,
+                            Icons.check,
+                          ),
+                          _buildRatingButton(
+                            'Easy',
+                            CardRating.easy,
+                            Colors.blue,
+                            Icons.trending_up,
+                          ),
+                        ],
+                      ),
+                    ] else ...[
+                      ElevatedButton.icon(
+                        onPressed: _flipCard,
+                        icon: const Icon(Icons.flip),
+                        label: const Text('Show Answer'),
+                        style: ElevatedButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 32,
+                            vertical: 16,
+                          ),
+                        ),
+                      ),
+                    ],
                   ],
-                ],
+                ),
               ),
             ),
           ],
@@ -478,8 +488,10 @@ class _FlashcardPlayerScreenState extends State<FlashcardPlayerScreen>
       String label, CardRating rating, Color color, IconData icon) {
     final timeEstimate = _getTimeEstimate(rating);
 
-    return Expanded(
+    return SizedBox(
+      width: 80, // Fixed width for each button
       child: Column(
+        mainAxisSize: MainAxisSize.min,
         children: [
           DecoratedBox(
             decoration: BoxDecoration(
@@ -502,6 +514,8 @@ class _FlashcardPlayerScreenState extends State<FlashcardPlayerScreen>
               color: color,
               fontWeight: FontWeight.w600,
             ),
+            textAlign: TextAlign.center,
+            overflow: TextOverflow.ellipsis,
           ),
           if (timeEstimate.isNotEmpty) ...[
             const SizedBox(height: 4),
@@ -511,6 +525,8 @@ class _FlashcardPlayerScreenState extends State<FlashcardPlayerScreen>
                 color: color.withValues(alpha: 0.7),
                 fontWeight: FontWeight.w500,
               ),
+              textAlign: TextAlign.center,
+              overflow: TextOverflow.ellipsis,
             ),
           ],
         ],
@@ -741,7 +757,8 @@ class _GroupSelectorSheetState extends State<_GroupSelectorSheet> {
                   final group = _userGroups[index];
                   return ListTile(
                     leading: CircleAvatar(
-                      backgroundColor: AppTheme.primaryColor.withValues(alpha: 0.1),
+                      backgroundColor:
+                          AppTheme.primaryColor.withValues(alpha: 0.1),
                       child: Text(
                         group.icon,
                         style: const TextStyle(fontSize: 24),
