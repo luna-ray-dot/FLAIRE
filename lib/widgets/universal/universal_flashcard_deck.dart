@@ -514,12 +514,16 @@ class _UniversalFlashcardDeckState extends State<UniversalFlashcardDeck>
                   overflow: TextOverflow.ellipsis,
                 ),
               ),
-              Text(
-                '${((_currentQuestionIndex + 1) / widget.questions.length * 100).round()}%',
-                style: TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w600,
-                  color: _getModeColor(),
+              const SizedBox(width: 8),
+              Flexible(
+                child: Text(
+                  '${((_currentQuestionIndex + 1) / widget.questions.length * 100).round()}%',
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    color: _getModeColor(),
+                  ),
+                  overflow: TextOverflow.ellipsis,
                 ),
               ),
             ],

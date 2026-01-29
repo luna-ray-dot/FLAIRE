@@ -579,41 +579,6 @@ class _FlashcardSessionScreenState extends State<FlashcardSessionScreen> {
             label: const Text('AI Explain'),
             onPressed: _aiEnabled ? _showAIExplain : null,
           ),
-          ElevatedButton.icon(
-            icon: const Icon(Icons.psychology_alt),
-            label: const Text('AI Mnemonic'),
-            onPressed: _aiEnabled ? _showAIMnemonic : null,
-          ),
-          // 🎯 Phase 2B: Multi-Modal Visual Aid
-          ElevatedButton.icon(
-            icon: const Icon(Icons.image_outlined),
-            label: const Text('Visual Aid'),
-            onPressed: _showVisualAid,
-            style: ElevatedButton.styleFrom(
-              backgroundColor: Colors.purple.withValues(alpha: 0.2),
-              foregroundColor: Colors.purple.shade300,
-            ),
-          ),
-          // 🎯 Phase 2B-2: Knowledge Graph Viewer
-          ElevatedButton.icon(
-            icon: const Icon(Icons.account_tree_outlined),
-            label: const Text('Concept Map'),
-            onPressed: _showKnowledgeGraph,
-            style: ElevatedButton.styleFrom(
-              backgroundColor: Colors.cyan.withValues(alpha: 0.2),
-              foregroundColor: Colors.cyan.shade300,
-            ),
-          ),
-          ElevatedButton.icon(
-            icon: const Icon(Icons.bookmark_add_outlined),
-            label: const Text('Bookmark'),
-            onPressed: _bookmarkCurrent,
-          ),
-          OutlinedButton.icon(
-            icon: const Icon(Icons.bookmark_remove_outlined),
-            label: const Text('Unbookmark'),
-            onPressed: _unbookmarkCurrent,
-          ),
         ],
       ),
     );
