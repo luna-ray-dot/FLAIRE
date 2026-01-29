@@ -520,27 +520,28 @@ class _UniversalQuestionFlashcardState extends State<UniversalQuestionFlashcard>
 
           const SizedBox(height: 16),
 
-          // Instructions + Flip button
-          Container(
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.1),
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: const Row(
-              children: [
-                Icon(Icons.info_outline, color: Colors.white70, size: 20),
-                SizedBox(width: 12),
-                Expanded(
-                  child: Text(
-                    'Read and understand the concept, then flip to test your knowledge.',
-                    style: TextStyle(fontSize: 13, color: Colors.white70),
+          // Instructions - only show on first flashcard
+          if (widget.questionNumber == 1)
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: Colors.white.withValues(alpha: 0.1),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: const Row(
+                children: [
+                  Icon(Icons.info_outline, color: Colors.white70, size: 20),
+                  SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      'Read and understand the concept, then flip to test your knowledge.',
+                      style: TextStyle(fontSize: 13, color: Colors.white70),
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
-          ),
-          const SizedBox(height: 12),
+          if (widget.questionNumber == 1) const SizedBox(height: 12),
 
           // Flip to Test button
           if (widget.allowFlip)
