@@ -472,26 +472,38 @@ class _StudyScreenState extends State<StudyScreen> {
 
   /// Delete course from Firestore with FULL cascade delete
   Future<void> _deleteCourse(String courseId, String courseTitle) async {
+    final documentProvider = context.read<DocumentProvider>();
+
+    // ✅ OPTIMISTIC UI UPDATE - Remove from UI immediately
+    final removedCourse = documentProvider.removeCourseOptimistically(courseId);
+
+    if (removedCourse == null) {
+      Logger.warning('⚠️ Course not found in list: $courseId');
+      return;
+    }
+
     try {
-      // Show loading
+      // Show background deletion indicator (subtle, non-blocking)
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Row(
               children: [
                 const SizedBox(
-                  width: 20,
-                  height: 20,
+                  width: 16,
+                  height: 16,
                   child: CircularProgressIndicator(
                     strokeWidth: 2,
                     color: Colors.white,
                   ),
                 ),
                 const SizedBox(width: 12),
-                Text('Deleting "$courseTitle" and all related data...'),
+                Expanded(
+                  child: Text('Deleting "$courseTitle"...'),
+                ),
               ],
             ),
-            duration: const Duration(seconds: 30),
+            duration: const Duration(seconds: 5),
             backgroundColor: Colors.orange.shade700,
           ),
         );
@@ -504,20 +516,26 @@ class _StudyScreenState extends State<StudyScreen> {
       );
       await adaptiveService.deleteCourse(courseId);
 
-      // Dismiss loading snackbar and show success
+      // Dismiss snackbar and show success
+      if (mounted) {
+        ScaffoldMessenger.of(context).hideCurrentSnackBar();
+        _showSnackBar('✅ "$courseTitle" deleted successfully');
+      }
+
+      Logger.info('✅ Backend deletion completed for: $courseTitle');
+    } catch (e) {
+      debugPrint('Error deleting course: $e');
+      Logger.error('❌ Failed to delete course from backend: $e');
+
+      // ❌ ROLLBACK - Re-add course to UI if backend deletion failed
+      documentProvider.rollbackCourseRemoval(removedCourse);
+
       if (mounted) {
         ScaffoldMessenger.of(context).hideCurrentSnackBar();
         _showSnackBar(
-            '✅ "$courseTitle" and all related data deleted successfully');
-      }
-
-      // Reload data
-      await _loadData();
-    } catch (e) {
-      debugPrint('Error deleting course: $e');
-      if (mounted) {
-        ScaffoldMessenger.of(context).hideCurrentSnackBar();
-        _showSnackBar('Failed to delete course: $e', isError: true);
+          'Failed to delete course: $e\nCourse has been restored.',
+          isError: true,
+        );
       }
     }
   }

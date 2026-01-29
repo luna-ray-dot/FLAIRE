@@ -257,4 +257,26 @@ class DocumentProvider extends ChangeNotifier {
       Logger.error('Error loading course documents: $e');
     }
   }
+
+  /// Optimistically remove course from UI (for instant deletion feedback)
+  /// Returns the removed course for potential rollback
+  Course? removeCourseOptimistically(String courseId) {
+    final courseIndex = _courses.indexWhere((c) => c.id == courseId);
+    if (courseIndex != -1) {
+      final removedCourse = _courses.removeAt(courseIndex);
+      notifyListeners(); // Update UI immediately
+      Logger.info(
+          '✅ Course removed from UI optimistically: ${removedCourse.title}');
+      return removedCourse;
+    }
+    return null;
+  }
+
+  /// Rollback optimistic deletion (if backend deletion fails)
+  void rollbackCourseRemoval(Course course) {
+    _courses.add(course);
+    notifyListeners(); // Restore UI
+    Logger.info(
+        '⚠️ Course restored to UI after deletion failure: ${course.title}');
+  }
 }
