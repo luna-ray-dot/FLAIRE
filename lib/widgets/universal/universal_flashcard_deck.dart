@@ -445,46 +445,50 @@ class _UniversalFlashcardDeckState extends State<UniversalFlashcardDeck>
       children: [
         _buildProgressBar(),
         Expanded(
-          child: SlideTransition(
-            position: _slideAnimation,
-            child: FadeTransition(
-              opacity: _fadeAnimation,
-              child: UniversalQuestionFlashcard(
-                question: currentQuestionData['question'],
-                options: currentQuestionData['options'],
-                correctAnswer: currentQuestionData['correctAnswer'],
-                explanation: currentQuestionData['explanation'],
-                hint: currentQuestionData['hint'],
-                difficulty: currentQuestionData['difficulty'],
-                questionNumber: _currentQuestionIndex + 1,
-                totalQuestions: widget.questions.length,
-                timeRemaining: _timeRemaining,
-                onAnswerSelected: (answer) =>
-                    _submitAnswer(answer, _currentQuestionIndex),
-                isAnswered: isAnswered,
-                selectedAnswer: userAnswer,
-                showCorrectAnswer: isAnswered && widget.showExplanations,
-                onFlip: widget.allowFlip ? _flipCard : null,
-                isFlipped: isFlipped,
-                mode: widget.mode,
-                allowFlip: widget.allowFlip,
-                // Diagram data (Imagen 3 generated illustrations)
-                diagramData: currentQuestionData['diagramData'] as String?,
-                diagramMimeType:
-                    currentQuestionData['diagramMimeType'] as String?,
-                diagramPrompt: currentQuestionData['diagramPrompt'] as String?,
-                // Recycling metadata
-                timesReused: currentQuestionData['timesReused'] as int?,
-                isVariation: currentQuestionData['isVariation'] as bool?,
-                variationNumber: currentQuestionData['variationNumber'] as int?,
-                // Concept-test fields (LEARN-THEN-TEST model)
-                isConceptTest:
-                    currentQuestionData['isConceptTest'] as bool? ?? false,
-                concept: currentQuestionData['concept'] as String?,
-                conceptNotes: currentQuestionData['conceptNotes'] as String?,
-                example: currentQuestionData['example'] as String?,
-                correctAnswerIndex:
-                    currentQuestionData['correctAnswerIndex'] as int?,
+          child: SingleChildScrollView(
+            child: SlideTransition(
+              position: _slideAnimation,
+              child: FadeTransition(
+                opacity: _fadeAnimation,
+                child: UniversalQuestionFlashcard(
+                  question: currentQuestionData['question'],
+                  options: currentQuestionData['options'],
+                  correctAnswer: currentQuestionData['correctAnswer'],
+                  explanation: currentQuestionData['explanation'],
+                  hint: currentQuestionData['hint'],
+                  difficulty: currentQuestionData['difficulty'],
+                  questionNumber: _currentQuestionIndex + 1,
+                  totalQuestions: widget.questions.length,
+                  timeRemaining: _timeRemaining,
+                  onAnswerSelected: (answer) =>
+                      _submitAnswer(answer, _currentQuestionIndex),
+                  isAnswered: isAnswered,
+                  selectedAnswer: userAnswer,
+                  showCorrectAnswer: isAnswered && widget.showExplanations,
+                  onFlip: widget.allowFlip ? _flipCard : null,
+                  isFlipped: isFlipped,
+                  mode: widget.mode,
+                  allowFlip: widget.allowFlip,
+                  // Diagram data (Imagen 3 generated illustrations)
+                  diagramData: currentQuestionData['diagramData'] as String?,
+                  diagramMimeType:
+                      currentQuestionData['diagramMimeType'] as String?,
+                  diagramPrompt:
+                      currentQuestionData['diagramPrompt'] as String?,
+                  // Recycling metadata
+                  timesReused: currentQuestionData['timesReused'] as int?,
+                  isVariation: currentQuestionData['isVariation'] as bool?,
+                  variationNumber:
+                      currentQuestionData['variationNumber'] as int?,
+                  // Concept-test fields (LEARN-THEN-TEST model)
+                  isConceptTest:
+                      currentQuestionData['isConceptTest'] as bool? ?? false,
+                  concept: currentQuestionData['concept'] as String?,
+                  conceptNotes: currentQuestionData['conceptNotes'] as String?,
+                  example: currentQuestionData['example'] as String?,
+                  correctAnswerIndex:
+                      currentQuestionData['correctAnswerIndex'] as int?,
+                ),
               ),
             ),
           ),
