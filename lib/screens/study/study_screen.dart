@@ -1134,7 +1134,8 @@ class _StudyScreenState extends State<StudyScreen> {
           'sessionId': sessionId,
           'subjectId': courseId, // Pass the actual course/subject ID
           'subject': courseTitle,
-          'topic': 'General Review',
+          'topic':
+              null, // Don't filter by topic - load all flashcards for the course
         },
       );
 

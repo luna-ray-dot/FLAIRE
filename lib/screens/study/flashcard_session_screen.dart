@@ -70,12 +70,12 @@ class FlashcardSessionScreen extends StatefulWidget {
     required this.sessionId,
     required this.subjectId,
     required this.subject,
-    required this.topic,
+    this.topic, // Made optional - null means load all flashcards for the course
   });
   final String sessionId;
   final String subjectId; // The actual subject/course ID for loading flashcards
   final String subject; // The display name of the subject
-  final String topic;
+  final String? topic; // Made optional - null means no topic filtering
 
   @override
   State<FlashcardSessionScreen> createState() => _FlashcardSessionScreenState();
@@ -232,7 +232,9 @@ class _FlashcardSessionScreenState extends State<FlashcardSessionScreen> {
     return GradientScaffold(
       appBar: AppBar(
         title: AppTheme.gradientText(
-          '${widget.subject} - ${widget.topic}',
+          widget.topic != null
+              ? '${widget.subject} - ${widget.topic}'
+              : widget.subject, // Show only subject name when no specific topic
           style: ResponsiveTypography.headline1(context),
         ),
         backgroundColor: Colors.transparent,
@@ -2263,7 +2265,7 @@ class _FlashcardSessionScreenState extends State<FlashcardSessionScreen> {
       sessionId: widget.sessionId,
       flashcardId: card.id,
       subject: widget.subject,
-      topic: widget.topic,
+      topic: widget.topic ?? 'General Review', // Provide default if null
     );
 
     if (res.isSuccess) {
@@ -2509,13 +2511,15 @@ class _FlashcardSessionScreenState extends State<FlashcardSessionScreen> {
                 style: ResponsiveTypography.label1(context),
               ),
             ),
-            Chip(
-              avatar: const Icon(Icons.topic, size: 18),
-              label: Text(
-                widget.topic,
-                style: ResponsiveTypography.label1(context),
+            if (widget.topic !=
+                null) // Only show topic chip if topic is specified
+              Chip(
+                avatar: const Icon(Icons.topic, size: 18),
+                label: Text(
+                  widget.topic!,
+                  style: ResponsiveTypography.label1(context),
+                ),
               ),
-            ),
             Chip(
               avatar: const Icon(Icons.layers, size: 18),
               label: Text(
@@ -3053,7 +3057,8 @@ class _FlashcardSessionScreenState extends State<FlashcardSessionScreen> {
               deckId: '',
               front: card.question,
               back: card.answer,
-              topic: widget.topic,
+              topic:
+                  widget.topic ?? 'General Review', // Provide default if null
               tags: card.tags,
               difficulty: _mapDifficultyToInt(card.difficulty),
               createdAt: DateTime.now(),
