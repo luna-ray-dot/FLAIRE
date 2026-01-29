@@ -446,13 +446,7 @@ class _FlashcardSessionScreenState extends State<FlashcardSessionScreen> {
                             },
                           ),
                         ),
-                        const SizedBox(height: AppTheme.spacingM),
-
-                        // 🎯 Phase 2: Interleaved Practice & Adaptive Difficulty
-                        _buildRevolutionaryLearningControls(),
-                        const SizedBox(height: AppTheme.spacingS),
-
-                        _buildSmartToolbar(),
+                        // All controls moved to Study Tools drawer (tune icon)
                       ],
                     ),
                   ),

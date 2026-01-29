@@ -75,13 +75,8 @@ class UniversalFlashcardDeck extends StatefulWidget {
   State<UniversalFlashcardDeck> createState() => _UniversalFlashcardDeckState();
 }
 
-class _UniversalFlashcardDeckState extends State<UniversalFlashcardDeck>
-    with TickerProviderStateMixin {
+class _UniversalFlashcardDeckState extends State<UniversalFlashcardDeck> {
   int _currentQuestionIndex = 0;
-  late AnimationController _slideController;
-  late AnimationController _fadeController;
-  late Animation<Offset> _slideAnimation;
-  late Animation<double> _fadeAnimation;
 
   final Map<int, String> _userAnswers = {};
   final Map<int, bool> _questionFlipped = {};
@@ -97,40 +92,11 @@ class _UniversalFlashcardDeckState extends State<UniversalFlashcardDeck>
   void initState() {
     super.initState();
 
-    _slideController = AnimationController(
-      duration: const Duration(milliseconds: 500),
-      vsync: this,
-    );
-
-    _fadeController = AnimationController(
-      duration: const Duration(milliseconds: 300),
-      vsync: this,
-    );
-
-    _slideAnimation = Tween<Offset>(
-      begin: const Offset(1.0, 0.0),
-      end: Offset.zero,
-    ).animate(CurvedAnimation(
-      parent: _slideController,
-      curve: Curves.easeInOut,
-    ));
-
-    _fadeAnimation = Tween<double>(
-      begin: 0.0,
-      end: 1.0,
-    ).animate(CurvedAnimation(
-      parent: _fadeController,
-      curve: Curves.easeInOut,
-    ));
-
     if (widget.timePerQuestion != null) {
       _timeRemaining = widget.timePerQuestion;
       _questionStartTime = DateTime.now();
       _startTimer();
     }
-
-    _slideController.forward();
-    _fadeController.forward();
 
     // Notify initial question
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -162,8 +128,6 @@ class _UniversalFlashcardDeckState extends State<UniversalFlashcardDeck>
     // Detach controller
     widget.controller?._detach();
     _timer?.cancel();
-    _slideController.dispose();
-    _fadeController.dispose();
     super.dispose();
   }
 
@@ -328,9 +292,6 @@ class _UniversalFlashcardDeckState extends State<UniversalFlashcardDeck>
       await SoundService().playPageTurn();
     }();
 
-    _slideController.reset();
-    _fadeController.reset();
-
     setState(() {
       _currentQuestionIndex = idx;
       if (widget.timePerQuestion != null) {
@@ -339,8 +300,6 @@ class _UniversalFlashcardDeckState extends State<UniversalFlashcardDeck>
       }
     });
 
-    _slideController.forward();
-    _fadeController.forward();
     if (widget.timePerQuestion != null) {
       _startTimer();
     }
@@ -524,50 +483,42 @@ class _UniversalFlashcardDeckState extends State<UniversalFlashcardDeck>
             ),
           ),
           Expanded(
-            child: SlideTransition(
-              position: _slideAnimation,
-              child: FadeTransition(
-                opacity: _fadeAnimation,
-                child: UniversalQuestionFlashcard(
-                  question: currentQuestionData['question'],
-                  options: currentQuestionData['options'],
-                  correctAnswer: currentQuestionData['correctAnswer'],
-                  explanation: currentQuestionData['explanation'],
-                  hint: currentQuestionData['hint'],
-                  difficulty: currentQuestionData['difficulty'],
-                  questionNumber: _currentQuestionIndex + 1,
-                  totalQuestions: widget.questions.length,
-                  timeRemaining: _timeRemaining,
-                  onAnswerSelected: (answer) =>
-                      _submitAnswer(answer, _currentQuestionIndex),
-                  isAnswered: isAnswered,
-                  selectedAnswer: userAnswer,
-                  showCorrectAnswer: isAnswered && widget.showExplanations,
-                  onFlip: widget.allowFlip ? _flipCard : null,
-                  isFlipped: isFlipped,
-                  mode: widget.mode,
-                  allowFlip: widget.allowFlip,
-                  // Diagram data (Imagen 3 generated illustrations)
-                  diagramData: currentQuestionData['diagramData'] as String?,
-                  diagramMimeType:
-                      currentQuestionData['diagramMimeType'] as String?,
-                  diagramPrompt:
-                      currentQuestionData['diagramPrompt'] as String?,
-                  // Recycling metadata
-                  timesReused: currentQuestionData['timesReused'] as int?,
-                  isVariation: currentQuestionData['isVariation'] as bool?,
-                  variationNumber:
-                      currentQuestionData['variationNumber'] as int?,
-                  // Concept-test fields (LEARN-THEN-TEST model)
-                  isConceptTest:
-                      currentQuestionData['isConceptTest'] as bool? ?? false,
-                  concept: currentQuestionData['concept'] as String?,
-                  conceptNotes: currentQuestionData['conceptNotes'] as String?,
-                  example: currentQuestionData['example'] as String?,
-                  correctAnswerIndex:
-                      currentQuestionData['correctAnswerIndex'] as int?,
-                ),
-              ),
+            child: UniversalQuestionFlashcard(
+              question: currentQuestionData['question'],
+              options: currentQuestionData['options'],
+              correctAnswer: currentQuestionData['correctAnswer'],
+              explanation: currentQuestionData['explanation'],
+              hint: currentQuestionData['hint'],
+              difficulty: currentQuestionData['difficulty'],
+              questionNumber: _currentQuestionIndex + 1,
+              totalQuestions: widget.questions.length,
+              timeRemaining: _timeRemaining,
+              onAnswerSelected: (answer) =>
+                  _submitAnswer(answer, _currentQuestionIndex),
+              isAnswered: isAnswered,
+              selectedAnswer: userAnswer,
+              showCorrectAnswer: isAnswered && widget.showExplanations,
+              onFlip: widget.allowFlip ? _flipCard : null,
+              isFlipped: isFlipped,
+              mode: widget.mode,
+              allowFlip: widget.allowFlip,
+              // Diagram data (Imagen 3 generated illustrations)
+              diagramData: currentQuestionData['diagramData'] as String?,
+              diagramMimeType:
+                  currentQuestionData['diagramMimeType'] as String?,
+              diagramPrompt: currentQuestionData['diagramPrompt'] as String?,
+              // Recycling metadata
+              timesReused: currentQuestionData['timesReused'] as int?,
+              isVariation: currentQuestionData['isVariation'] as bool?,
+              variationNumber: currentQuestionData['variationNumber'] as int?,
+              // Concept-test fields (LEARN-THEN-TEST model)
+              isConceptTest:
+                  currentQuestionData['isConceptTest'] as bool? ?? false,
+              concept: currentQuestionData['concept'] as String?,
+              conceptNotes: currentQuestionData['conceptNotes'] as String?,
+              example: currentQuestionData['example'] as String?,
+              correctAnswerIndex:
+                  currentQuestionData['correctAnswerIndex'] as int?,
             ),
           ),
         ],
