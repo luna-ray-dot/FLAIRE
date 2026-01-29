@@ -447,141 +447,40 @@ class _UniversalFlashcardDeckState extends State<UniversalFlashcardDeck> {
 
     return GestureDetector(
       onDoubleTapDown: _handleDoubleTap,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          _buildProgressBar(),
-          // Navigation hint for users
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                if (_currentQuestionIndex > 0)
-                  Text(
-                    '← Double tap left',
-                    style: TextStyle(
-                      fontSize: 10,
-                      color: Colors.grey[500],
-                      fontStyle: FontStyle.italic,
-                    ),
-                  )
-                else
-                  const SizedBox.shrink(),
-                if (_currentQuestionIndex < widget.questions.length - 1)
-                  Text(
-                    'Double tap right →',
-                    style: TextStyle(
-                      fontSize: 10,
-                      color: Colors.grey[500],
-                      fontStyle: FontStyle.italic,
-                    ),
-                  )
-                else
-                  const SizedBox.shrink(),
-              ],
-            ),
-          ),
-          Expanded(
-            child: UniversalQuestionFlashcard(
-              question: currentQuestionData['question'],
-              options: currentQuestionData['options'],
-              correctAnswer: currentQuestionData['correctAnswer'],
-              explanation: currentQuestionData['explanation'],
-              hint: currentQuestionData['hint'],
-              difficulty: currentQuestionData['difficulty'],
-              questionNumber: _currentQuestionIndex + 1,
-              totalQuestions: widget.questions.length,
-              timeRemaining: _timeRemaining,
-              onAnswerSelected: (answer) =>
-                  _submitAnswer(answer, _currentQuestionIndex),
-              isAnswered: isAnswered,
-              selectedAnswer: userAnswer,
-              showCorrectAnswer: isAnswered && widget.showExplanations,
-              onFlip: widget.allowFlip ? _flipCard : null,
-              isFlipped: isFlipped,
-              mode: widget.mode,
-              allowFlip: widget.allowFlip,
-              // Diagram data (Imagen 3 generated illustrations)
-              diagramData: currentQuestionData['diagramData'] as String?,
-              diagramMimeType:
-                  currentQuestionData['diagramMimeType'] as String?,
-              diagramPrompt: currentQuestionData['diagramPrompt'] as String?,
-              // Recycling metadata
-              timesReused: currentQuestionData['timesReused'] as int?,
-              isVariation: currentQuestionData['isVariation'] as bool?,
-              variationNumber: currentQuestionData['variationNumber'] as int?,
-              // Concept-test fields (LEARN-THEN-TEST model)
-              isConceptTest:
-                  currentQuestionData['isConceptTest'] as bool? ?? false,
-              concept: currentQuestionData['concept'] as String?,
-              conceptNotes: currentQuestionData['conceptNotes'] as String?,
-              example: currentQuestionData['example'] as String?,
-              correctAnswerIndex:
-                  currentQuestionData['correctAnswerIndex'] as int?,
-            ),
-          ),
-        ],
+      child: UniversalQuestionFlashcard(
+        question: currentQuestionData['question'],
+        options: currentQuestionData['options'],
+        correctAnswer: currentQuestionData['correctAnswer'],
+        explanation: currentQuestionData['explanation'],
+        hint: currentQuestionData['hint'],
+        difficulty: currentQuestionData['difficulty'],
+        questionNumber: _currentQuestionIndex + 1,
+        totalQuestions: widget.questions.length,
+        timeRemaining: _timeRemaining,
+        onAnswerSelected: (answer) =>
+            _submitAnswer(answer, _currentQuestionIndex),
+        isAnswered: isAnswered,
+        selectedAnswer: userAnswer,
+        showCorrectAnswer: isAnswered && widget.showExplanations,
+        onFlip: widget.allowFlip ? _flipCard : null,
+        isFlipped: isFlipped,
+        mode: widget.mode,
+        allowFlip: widget.allowFlip,
+        // Diagram data (Imagen 3 generated illustrations)
+        diagramData: currentQuestionData['diagramData'] as String?,
+        diagramMimeType: currentQuestionData['diagramMimeType'] as String?,
+        diagramPrompt: currentQuestionData['diagramPrompt'] as String?,
+        // Recycling metadata
+        timesReused: currentQuestionData['timesReused'] as int?,
+        isVariation: currentQuestionData['isVariation'] as bool?,
+        variationNumber: currentQuestionData['variationNumber'] as int?,
+        // Concept-test fields (LEARN-THEN-TEST model)
+        isConceptTest: currentQuestionData['isConceptTest'] as bool? ?? false,
+        concept: currentQuestionData['concept'] as String?,
+        conceptNotes: currentQuestionData['conceptNotes'] as String?,
+        example: currentQuestionData['example'] as String?,
+        correctAnswerIndex: currentQuestionData['correctAnswerIndex'] as int?,
       ),
     );
-  }
-
-  Widget _buildProgressBar() {
-    return Container(
-      margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Flexible(
-                child: Text(
-                  'Q ${_currentQuestionIndex + 1}/${widget.questions.length}',
-                  style: const TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w600,
-                  ),
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-              const SizedBox(width: 8),
-              Flexible(
-                child: Text(
-                  '${((_currentQuestionIndex + 1) / widget.questions.length * 100).round()}%',
-                  style: TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w600,
-                    color: _getModeColor(),
-                  ),
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 4),
-          LinearProgressIndicator(
-            value: (_currentQuestionIndex + 1) / widget.questions.length,
-            backgroundColor: Colors.grey[300],
-            valueColor: AlwaysStoppedAnimation<Color>(_getModeColor()),
-            minHeight: 6,
-          ),
-        ],
-      ),
-    );
-  }
-
-  Color _getModeColor() {
-    switch (widget.mode) {
-      case 'battle':
-        return Colors.deepPurple;
-      case 'exam':
-        return Colors.orange;
-      case 'practice':
-        return Colors.blue;
-      case 'study':
-      default:
-        return Colors.green;
-    }
   }
 }

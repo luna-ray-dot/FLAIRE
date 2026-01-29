@@ -401,20 +401,19 @@ class _UniversalQuestionFlashcardState extends State<UniversalQuestionFlashcard>
     }
     // Default: show question on front (traditional format)
     return Padding(
-      padding: const EdgeInsets.all(24.0),
+      padding: const EdgeInsets.all(16.0),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _buildQuestionHeader(),
-          const SizedBox(height: 20),
           Expanded(
             child: _buildQuestionText(),
           ),
-          const SizedBox(height: 20),
+          const SizedBox(height: 16),
           _buildAnswerOptions(),
-          const SizedBox(height: 20),
-          if (widget.hint != null && widget.hint!.isNotEmpty)
+          if (widget.hint != null && widget.hint!.isNotEmpty) ...[
+            const SizedBox(height: 12),
             _buildHintButton(),
+          ],
         ],
       ),
     );
@@ -424,72 +423,22 @@ class _UniversalQuestionFlashcardState extends State<UniversalQuestionFlashcard>
   /// Shows: Concept title, study material (conceptNotes), example
   Widget _buildConceptTestFront() {
     return Padding(
-      padding: const EdgeInsets.all(24.0),
+      padding: const EdgeInsets.all(16.0),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Header - LEARNING PHASE indicator
-          Row(
-            children: [
-              Flexible(
-                child: Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                  decoration: BoxDecoration(
-                    color: Colors.blue.shade700,
-                    borderRadius: BorderRadius.circular(20),
-                  ),
-                  child: const Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(Icons.school, color: Colors.white, size: 16),
-                      SizedBox(width: 6),
-                      Text(
-                        'LEARN',
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontWeight: FontWeight.bold,
-                          fontSize: 11,
-                          letterSpacing: 1.0,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.2),
-                  borderRadius: BorderRadius.circular(20),
-                ),
-                child: Text(
-                  '${widget.questionNumber}/${widget.totalQuestions}',
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontWeight: FontWeight.bold,
-                    fontSize: 14,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 20),
-
-          // Concept Title
-          if (widget.concept != null && widget.concept!.isNotEmpty)
+          // Concept Title (if available)
+          if (widget.concept != null && widget.concept!.isNotEmpty) ...[
             Row(
               children: [
                 Icon(Icons.lightbulb_outline,
-                    color: Colors.orange.shade300, size: 28),
-                const SizedBox(width: 12),
+                    color: Colors.orange.shade300, size: 24),
+                const SizedBox(width: 10),
                 Expanded(
                   child: Text(
                     widget.concept!,
                     style: const TextStyle(
-                      fontSize: 22,
+                      fontSize: 20,
                       fontWeight: FontWeight.bold,
                       color: Colors.white,
                     ),
@@ -497,8 +446,8 @@ class _UniversalQuestionFlashcardState extends State<UniversalQuestionFlashcard>
                 ),
               ],
             ),
-          if (widget.concept != null && widget.concept!.isNotEmpty)
-            const Divider(color: Colors.white30, thickness: 1, height: 24),
+            const Divider(color: Colors.white30, thickness: 1, height: 20),
+          ],
 
           // Study Material (conceptNotes)
           Expanded(
