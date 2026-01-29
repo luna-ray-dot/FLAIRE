@@ -2109,6 +2109,15 @@ NO INTRODUCTORY TEXT. NO EXPLANATIONS. NO MARKDOWN.
 START YOUR RESPONSE WITH [ AND END WITH ]
 DO NOT WRITE "Here are the flashcards" OR ANY OTHER TEXT.
 ONLY THE RAW JSON ARRAY.
+
+⚠️ EVERY CARD MUST HAVE ALL 4 REQUIRED FIELDS ⚠️
+1. concept (string)
+2. conceptNotes (string)  
+3. question (string) ← REQUIRED! DO NOT SKIP!
+4. options (array of 4 strings) ← REQUIRED! DO NOT SKIP!
+5. correctAnswer (number 0-3) ← REQUIRED! DO NOT SKIP!
+
+If a card is missing "question", "options", or "correctAnswer" it will be REJECTED.
 ═══════════════════════════════════════════════════════════════════
 
 FLASHCARD FORMAT - EACH CARD MUST BE COMPREHENSIVE:
@@ -2152,9 +2161,10 @@ FLASHCARD FORMAT - EACH CARD MUST BE COMPREHENSIVE:
     
     "memoryHook": "Mnemonic, acronym, analogy, rhyme, or story (1 sentence) that makes this concept stick. Be creative and specific.",
     
-    "question": "HIGHER-ORDER THINKING question that requires ANALYSIS, APPLICATION, or EVALUATION (not simple recall). Use scenarios, 'what-if' situations, or judgment-based questions. Avoid 'What is...?' or 'Define...' questions.",
+    "question": "⚠️ REQUIRED FIELD ⚠️ HIGHER-ORDER THINKING question that requires ANALYSIS, APPLICATION, or EVALUATION (not simple recall). Use scenarios, 'what-if' situations, or judgment-based questions. Avoid 'What is...?' or 'Define...' questions. THIS FIELD IS MANDATORY - DO NOT OMIT!",
     
     "options": [
+      "⚠️ REQUIRED: Array of exactly 4 strings ⚠️",
       "Option A: Plausible but wrong - represents a common misunderstanding",
       "Option B: CORRECT - demonstrates the key principle correctly",
       "Option C: Plausible but wrong - represents a different misconception",
@@ -2162,6 +2172,7 @@ FLASHCARD FORMAT - EACH CARD MUST BE COMPREHENSIVE:
     ],
     
     "correctAnswer": 1,
+    "⚠️ NOTE": "correctAnswer MUST be 0, 1, 2, or 3 (the index of the correct option in the 'options' array). THIS IS MANDATORY!",
     
     "explanation": "TEACHING EXPLANATION (8+ sentences):
     
