@@ -279,19 +279,9 @@ class _FlashcardSessionScreenState extends State<FlashcardSessionScreen> {
                 ],
               ),
             ),
+          // Quick TTS control - Read current content aloud
           IconButton(
-            tooltip: 'Bookmarks',
-            icon: const Icon(Icons.bookmarks_outlined, color: Colors.white),
-            onPressed: _showBookmarksDrawer,
-          ),
-          IconButton(
-            icon: const Icon(Icons.help_outline, color: Colors.white),
-            onPressed: _showHelpDialog,
-          ),
-          const SizedBox(width: 4),
-          // Quick TTS controls
-          IconButton(
-            tooltip: 'Read Question',
+            tooltip: 'Read Aloud',
             icon: const Icon(Icons.volume_up, color: Colors.white),
             onPressed: () async {
               final provider = context.read<StudyProvider>();
@@ -312,27 +302,11 @@ class _FlashcardSessionScreenState extends State<FlashcardSessionScreen> {
               );
             },
           ),
+          // Settings drawer with hints, interleaved practice, and more
           IconButton(
-            tooltip: 'Read Answer',
-            icon: const Icon(Icons.record_voice_over, color: Colors.white),
-            onPressed: () async {
-              final provider = context.read<StudyProvider>();
-              if (provider.currentFlashcards.isEmpty) return;
-              final idx = (_currentIndex - 1).clamp(
-                0,
-                provider.currentFlashcards.length - 1,
-              );
-              final card = provider.currentFlashcards[idx];
-              await _audio.speakText(text: card.answer);
-              // ignore: unawaited_futures
-              _analytics.logEvent(
-                eventName: AnalyticsEvents.ttsAnswerSpoken,
-                parameters: {
-                  'session_id': widget.sessionId,
-                  'index': _currentIndex,
-                },
-              );
-            },
+            tooltip: 'Study Tools',
+            icon: const Icon(Icons.tune, color: Colors.white),
+            onPressed: _showStudyToolsDrawer,
           ),
         ],
       ),
@@ -581,6 +555,216 @@ class _FlashcardSessionScreenState extends State<FlashcardSessionScreen> {
           ),
         ],
       ),
+    );
+  }
+
+  /// Study Tools Drawer - contains hints, interleaved practice, bookmarks, help
+  void _showStudyToolsDrawer() {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.transparent,
+      isScrollControlled: true,
+      builder: (context) {
+        return Container(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [
+                Colors.grey.shade900,
+                Colors.black,
+              ],
+            ),
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+          ),
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // Handle bar
+              Center(
+                child: Container(
+                  width: 40,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: Colors.grey.shade600,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 16),
+
+              // Title
+              const Text(
+                'Study Tools',
+                style: TextStyle(
+                  color: Colors.white,
+                  fontSize: 20,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              const SizedBox(height: 20),
+
+              // Progressive Hints
+              ListTile(
+                leading:
+                    const Icon(Icons.lightbulb_outline, color: Colors.amber),
+                title: Text(
+                  _currentHintLevel == 0
+                      ? 'Need a Hint?'
+                      : 'Hint Level ${_currentHintLevel}/3',
+                  style: const TextStyle(color: Colors.white),
+                ),
+                subtitle: const Text(
+                  'Get progressive hints to help you remember',
+                  style: TextStyle(color: Colors.white54, fontSize: 12),
+                ),
+                onTap: _currentHintLevel < 3
+                    ? () {
+                        Navigator.pop(context);
+                        _showNextHint();
+                      }
+                    : null,
+                trailing: _currentHintLevel < 3
+                    ? const Icon(Icons.chevron_right, color: Colors.white54)
+                    : const Icon(Icons.check, color: Colors.green),
+              ),
+
+              const Divider(color: Colors.white24),
+
+              // AI Explain
+              ListTile(
+                leading: const Icon(Icons.tips_and_updates, color: Colors.blue),
+                title: const Text(
+                  'AI Explain',
+                  style: TextStyle(color: Colors.white),
+                ),
+                subtitle: const Text(
+                  'Get AI-powered explanation for this concept',
+                  style: TextStyle(color: Colors.white54, fontSize: 12),
+                ),
+                onTap: _aiEnabled
+                    ? () {
+                        Navigator.pop(context);
+                        _showAIExplain();
+                      }
+                    : null,
+                trailing:
+                    const Icon(Icons.chevron_right, color: Colors.white54),
+              ),
+
+              const Divider(color: Colors.white24),
+
+              // Read Answer Aloud (TTS)
+              ListTile(
+                leading:
+                    const Icon(Icons.record_voice_over, color: Colors.purple),
+                title: const Text(
+                  'Read Answer',
+                  style: TextStyle(color: Colors.white),
+                ),
+                subtitle: const Text(
+                  'Listen to the answer read aloud',
+                  style: TextStyle(color: Colors.white54, fontSize: 12),
+                ),
+                onTap: () async {
+                  Navigator.pop(context);
+                  final provider = context.read<StudyProvider>();
+                  if (provider.currentFlashcards.isEmpty) return;
+                  final idx = (_currentIndex - 1).clamp(
+                    0,
+                    provider.currentFlashcards.length - 1,
+                  );
+                  final card = provider.currentFlashcards[idx];
+                  await _audio.speakText(text: card.answer);
+                },
+                trailing:
+                    const Icon(Icons.chevron_right, color: Colors.white54),
+              ),
+
+              const Divider(color: Colors.white24),
+
+              // Interleaved Practice Toggle
+              StatefulBuilder(
+                builder: (context, setModalState) {
+                  return ListTile(
+                    leading: Icon(
+                      Icons.shuffle,
+                      color: _interleavedPracticeEnabled
+                          ? Colors.green
+                          : Colors.grey,
+                    ),
+                    title: const Text(
+                      'Interleaved Practice',
+                      style: TextStyle(color: Colors.white),
+                    ),
+                    subtitle: const Text(
+                      'Mix topics for better long-term retention',
+                      style: TextStyle(color: Colors.white54, fontSize: 12),
+                    ),
+                    trailing: Switch(
+                      value: _interleavedPracticeEnabled,
+                      onChanged: (value) {
+                        setModalState(() {});
+                        setState(() {
+                          _interleavedPracticeEnabled = value;
+                        });
+                      },
+                      activeColor: Colors.green,
+                    ),
+                  );
+                },
+              ),
+
+              const Divider(color: Colors.white24),
+
+              // Bookmarks
+              ListTile(
+                leading:
+                    const Icon(Icons.bookmarks_outlined, color: Colors.orange),
+                title: const Text(
+                  'Bookmarks',
+                  style: TextStyle(color: Colors.white),
+                ),
+                subtitle: const Text(
+                  'View saved flashcards',
+                  style: TextStyle(color: Colors.white54, fontSize: 12),
+                ),
+                onTap: () {
+                  Navigator.pop(context);
+                  _showBookmarksDrawer();
+                },
+                trailing:
+                    const Icon(Icons.chevron_right, color: Colors.white54),
+              ),
+
+              const Divider(color: Colors.white24),
+
+              // Help
+              ListTile(
+                leading: const Icon(Icons.help_outline, color: Colors.teal),
+                title: const Text(
+                  'Help & Tips',
+                  style: TextStyle(color: Colors.white),
+                ),
+                subtitle: const Text(
+                  'Learn how to use flashcard features',
+                  style: TextStyle(color: Colors.white54, fontSize: 12),
+                ),
+                onTap: () {
+                  Navigator.pop(context);
+                  _showHelpDialog();
+                },
+                trailing:
+                    const Icon(Icons.chevron_right, color: Colors.white54),
+              ),
+
+              const SizedBox(height: 20),
+            ],
+          ),
+        );
+      },
     );
   }
 
