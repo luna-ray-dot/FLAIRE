@@ -226,6 +226,7 @@ class _UniversalQuestionFlashcardState extends State<UniversalQuestionFlashcard>
 
   Widget _buildFlashcard() {
     return GestureDetector(
+      behavior: HitTestBehavior.opaque,
       onTap: widget.allowFlip ? widget.onFlip : null,
       child: AnimatedBuilder(
         animation: _flipAnimation,
