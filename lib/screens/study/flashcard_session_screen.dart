@@ -25,7 +25,6 @@ import '../../services/analytics_events.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../../models/flashcard.dart' as srs_model;
 import '../marketplace/publish_screen.dart';
-import '../../services/flashcard_queue_service.dart';
 import '../../widgets/study/lesson_progress_widgets.dart';
 import '../../utils/logger.dart';
 import '../../services/haptic_feedback_service.dart';
@@ -91,20 +90,12 @@ class _FlashcardSessionScreenState extends State<FlashcardSessionScreen> {
   late final AIRouter _aiRouter;
   late final bool _aiEnabled;
 
-  // Queue service
-  final FlashcardQueueService _queueService = FlashcardQueueService();
-
   // Revolutionary Learning Services
   // Only keep services that are currently used in this screen. Remove
   // unused services to satisfy analyzer until full feature plumbing is
   // implemented.
   final MultiModalReviewService _multiModalService = MultiModalReviewService();
   final KnowledgeGraphService _knowledgeGraphService = KnowledgeGraphService();
-
-  // Queue state
-  int _answeredCount = 0;
-  int _totalQueueCards = 0;
-  bool _loadingQueue = false;
 
   // XP animation state
   bool _showingXpGain = false;
@@ -177,9 +168,6 @@ class _FlashcardSessionScreenState extends State<FlashcardSessionScreen> {
     // Initialize audio service lazily
     // ignore: unawaited_futures
     _audio.initialize();
-
-    // Load queue progress
-    _loadQueueProgress();
 
     // Initialize lesson progress tracking
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -2731,39 +2719,6 @@ class _FlashcardSessionScreenState extends State<FlashcardSessionScreen> {
       _showingAIHelpOffer = false;
       _consecutiveWrongAnswers = 0;
     });
-  }
-
-  /// Load today's queue progress
-  Future<void> _loadQueueProgress() async {
-    final authProvider = context.read<AuthProvider>();
-    final userId = authProvider.user?.id;
-
-    if (userId == null) return;
-
-    setState(() {
-      _loadingQueue = true;
-    });
-
-    try {
-      final queue = await _queueService.getCurrentQueue(userId);
-      final answered = queue
-          .where(
-            (item) =>
-                item.lockStatus == FlashcardLockStatus.answered &&
-                item.wasCorrect == true,
-          )
-          .length;
-
-      setState(() {
-        _answeredCount = answered;
-        _totalQueueCards = queue.length;
-        _loadingQueue = false;
-      });
-    } catch (e) {
-      setState(() {
-        _loadingQueue = false;
-      });
-    }
   }
 
   /// Show XP gain animation
