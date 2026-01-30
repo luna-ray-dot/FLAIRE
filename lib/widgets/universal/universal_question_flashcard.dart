@@ -191,42 +191,146 @@ class _UniversalQuestionFlashcardState extends State<UniversalQuestionFlashcard>
     }
   }
 
-  // Auto-scroll to keep highlighted text visible - SMART VERSION
+  // Auto-scroll to keep highlighted text visible - ULTRA-SMART VERSION
   void _autoScrollToHighlight() {
+    // Schedule after frame render to get accurate positions
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!_scrollController.hasClients || widget.highlightStart < 0) return;
 
-      // Estimate scroll position based on text position
-      // This is a rough estimate - would need TextPainter for exact positioning
-      final totalTextLength = widget.currentTtsText.length;
-      if (totalTextLength == 0) return;
+      try {
+        // Try to get actual render box of highlighted text for precise positioning
+        final RenderBox? renderBox = _highlightedTextKey.currentContext
+            ?.findRenderObject() as RenderBox?;
 
-      final highlightProgress = widget.highlightStart / totalTextLength;
-      final maxScroll = _scrollController.position.maxScrollExtent;
-      final targetPosition = maxScroll * highlightProgress;
+        if (renderBox != null && renderBox.hasSize) {
+          final scrollPosition = _scrollController.position;
+          final viewportHeight = scrollPosition.viewportDimension;
+          final currentScroll = scrollPosition.pixels;
+          final maxScroll = scrollPosition.maxScrollExtent;
 
-      // Get current position
-      final currentPosition = _scrollController.position.pixels;
-      final viewportHeight = _scrollController.position.viewportDimension;
+          // Get text widget's global position
+          final textGlobalPosition = renderBox.localToGlobal(Offset.zero);
 
-      // Only scroll if highlighted text is outside comfortable viewing area
-      // Keep text in middle 60% of viewport for better UX
-      final viewportTop = currentPosition + (viewportHeight * 0.2);
-      final viewportBottom = currentPosition + (viewportHeight * 0.8);
+          // Get the scroll container's global position
+          final RenderBox? scrollBox = _scrollController
+              .position.context.notificationContext
+              ?.findRenderObject() as RenderBox?;
 
-      if (targetPosition < viewportTop || targetPosition > viewportBottom) {
-        // Scroll to center the highlighted text
-        final centeredPosition =
-            (targetPosition - viewportHeight / 2).clamp(0.0, maxScroll);
+          if (scrollBox != null) {
+            final scrollGlobalPosition = scrollBox.localToGlobal(Offset.zero);
 
-        _scrollController.animateTo(
-          centeredPosition,
-          duration:
-              const Duration(milliseconds: 400), // Smooth but not too slow
-          curve: Curves.easeInOut,
-        );
+            // Calculate text position relative to viewport (not scroll content)
+            // This is where the text currently appears on screen
+            final textScreenY = textGlobalPosition.dy - scrollGlobalPosition.dy;
+
+            // Define comfort zone (middle 50% of visible viewport)
+            final comfortZoneTop = viewportHeight * 0.25;
+            final comfortZoneBottom = viewportHeight * 0.75;
+
+            print(
+                '🎯 Screen: text@$textScreenY, viewport=$viewportHeight, comfort=$comfortZoneTop-$comfortZoneBottom, scroll=$currentScroll/$maxScroll');
+
+            // Calculate how much to scroll
+            double scrollAdjustment;
+
+            if (textScreenY < comfortZoneTop) {
+              // Text is too high on screen - need to scroll UP (reduce scroll value)
+              scrollAdjustment = textScreenY - comfortZoneTop;
+              print('⬆️ UP by ${scrollAdjustment.abs()}');
+            } else if (textScreenY > comfortZoneBottom) {
+              // Text is too low on screen - need to scroll DOWN (increase scroll value)
+              scrollAdjustment = textScreenY - comfortZoneBottom;
+              print('⬇️ DOWN by $scrollAdjustment');
+            } else {
+              print('✋ STAY: text in comfort zone');
+              return; // Already in good position
+            }
+
+            // Calculate target scroll position
+            final targetScroll =
+                (currentScroll + scrollAdjustment).clamp(0.0, maxScroll);
+
+            // Check if we're trying to scroll beyond limits
+            if (scrollAdjustment > 0 && currentScroll >= maxScroll - 5) {
+              print('🛑 AT BOTTOM - cannot scroll down');
+              return;
+            }
+
+            if (scrollAdjustment < 0 && currentScroll <= 5) {
+              print('🛑 AT TOP - cannot scroll up');
+              return;
+            }
+
+            _scrollController.animateTo(
+              targetScroll,
+              duration: const Duration(milliseconds: 200),
+              curve: Curves.easeOut,
+            );
+
+            print('📍 Scrolling: $currentScroll → $targetScroll');
+            return;
+          }
+        }
+
+        // Fallback to estimation if render box not available
+        print('⚠️ Using fallback scroll');
+        _fallbackScroll();
+      } catch (e) {
+        print('⚠️ Scroll error: $e');
+        _fallbackScroll();
       }
     });
+  }
+
+  // Fallback scroll using text position estimation
+  void _fallbackScroll() {
+    if (!_scrollController.hasClients) return;
+
+    final scrollPosition = _scrollController.position;
+    final maxScroll = scrollPosition.maxScrollExtent;
+    final currentScroll = scrollPosition.pixels;
+
+    final totalTextLength = widget.currentTtsText.length;
+    if (totalTextLength == 0) return;
+
+    // Estimate target position based on text progress
+    final highlightProgress = widget.highlightStart / totalTextLength;
+    final estimatedScroll = maxScroll * highlightProgress;
+
+    // Get viewport info
+    final viewportHeight = scrollPosition.viewportDimension;
+
+    // Calculate where this estimated position would appear on screen
+    final estimatedScreenY = estimatedScroll - currentScroll;
+
+    // Define comfort zone
+    final comfortZoneTop = viewportHeight * 0.25;
+    final comfortZoneBottom = viewportHeight * 0.75;
+
+    // Only scroll if estimated position is outside comfort zone
+    if (estimatedScreenY < comfortZoneTop ||
+        estimatedScreenY > comfortZoneBottom) {
+      // Calculate target scroll to center text in comfort zone
+      final targetScroll =
+          (estimatedScroll - viewportHeight * 0.4).clamp(0.0, maxScroll);
+
+      // Don't scroll if at limits
+      if (targetScroll > currentScroll && currentScroll >= maxScroll - 5) {
+        print('🛑 FALLBACK: At bottom');
+        return;
+      }
+      if (targetScroll < currentScroll && currentScroll <= 5) {
+        print('🛑 FALLBACK: At top');
+        return;
+      }
+
+      _scrollController.animateTo(
+        targetScroll,
+        duration: const Duration(milliseconds: 200),
+        curve: Curves.easeOut,
+      );
+      print('📍 FALLBACK scroll: $currentScroll → $targetScroll');
+    }
   }
 
   @override
