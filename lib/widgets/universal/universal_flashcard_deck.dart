@@ -66,6 +66,7 @@ class UniversalFlashcardDeck extends StatefulWidget {
     this.highlightStart = -1,
     this.highlightEnd = -1,
     this.currentTtsText = '',
+    this.onTextTap,
   });
   final List<Map<String, dynamic>> questions;
   final Duration? timePerQuestion;
@@ -86,6 +87,7 @@ class UniversalFlashcardDeck extends StatefulWidget {
   final int highlightStart;
   final int highlightEnd;
   final String currentTtsText;
+  final Function(int position)? onTextTap;
 
   @override
   State<UniversalFlashcardDeck> createState() => _UniversalFlashcardDeckState();
@@ -502,6 +504,7 @@ class _UniversalFlashcardDeckState extends State<UniversalFlashcardDeck> {
         highlightStart: widget.highlightStart,
         highlightEnd: widget.highlightEnd,
         currentTtsText: widget.currentTtsText,
+        onTextTap: widget.onTextTap,
       ),
     );
   }

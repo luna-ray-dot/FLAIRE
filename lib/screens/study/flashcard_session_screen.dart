@@ -95,6 +95,8 @@ class _FlashcardSessionScreenState extends State<FlashcardSessionScreen> {
   int _highlightStart = -1;
   int _highlightEnd = -1;
   String _currentTtsText = '';
+  DateTime? _lastTapTime;
+  int _tapCount = 0;
 
   // 🎯 Active Recall State (kept fields that are actively used)
   int _currentHintLevel = 0; // 0 = no hint shown, 1-3 = hint levels
@@ -259,11 +261,45 @@ class _FlashcardSessionScreenState extends State<FlashcardSessionScreen> {
                 ],
               ),
             ),
-          // Quick TTS control - Read current content aloud
+          // Quick TTS control - Read current content aloud with pause/resume/restart
           IconButton(
-            tooltip: 'Read Aloud',
-            icon: const Icon(Icons.volume_up, color: Colors.white),
+            tooltip: _audio.isPlaying
+                ? (_audio.isPaused ? 'Resume' : 'Pause')
+                : 'Read Aloud',
+            icon: Icon(
+              _audio.isPlaying
+                  ? (_audio.isPaused ? Icons.play_arrow : Icons.pause)
+                  : Icons.volume_up,
+              color: Colors.white,
+            ),
             onPressed: () async {
+              // Handle tap count for double-tap detection
+              final now = DateTime.now();
+              if (_lastTapTime != null &&
+                  now.difference(_lastTapTime!).inMilliseconds < 500) {
+                _tapCount++;
+              } else {
+                _tapCount = 1;
+              }
+              _lastTapTime = now;
+
+              // Double tap = restart from beginning
+              if (_tapCount == 2) {
+                _tapCount = 0;
+                print('🔄 RESTART from beginning');
+                await _audio.restart();
+                return;
+              }
+
+              // Single tap = pause/resume or start
+              if (_audio.isPlaying) {
+                print('⏸️ TOGGLE pause/resume');
+                await _audio.togglePause();
+                setState(() {}); // Update icon
+                return;
+              }
+
+              // Start TTS from beginning
               final provider = context.read<StudyProvider>();
               if (provider.currentFlashcards.isEmpty) return;
               final idx = (_currentIndex - 1).clamp(
@@ -327,15 +363,19 @@ class _FlashcardSessionScreenState extends State<FlashcardSessionScreen> {
                   _highlightEnd = -1;
                 });
 
+                print('📢 TTS START: ${textToSpeak.length} chars');
+
                 await _audio.speakText(
                   text: textToSpeak,
                   onWordBoundary: (word, start, end) {
+                    print('🎯 HIGHLIGHT: "$word" at $start-$end');
                     setState(() {
                       _highlightStart = start;
                       _highlightEnd = end;
                     });
                   },
                   onComplete: () {
+                    print('✅ TTS COMPLETE');
                     setState(() {
                       _highlightStart = -1;
                       _highlightEnd = -1;
@@ -390,6 +430,10 @@ class _FlashcardSessionScreenState extends State<FlashcardSessionScreen> {
                 highlightStart: _highlightStart,
                 highlightEnd: _highlightEnd,
                 currentTtsText: _currentTtsText,
+                onTextTap: (position) async {
+                  print('📍 TAP at position $position, starting TTS from there');
+                  await _audio.startFromPosition(position);
+                },
                 questions: studyProvider.currentFlashcards
                     .map(
                       (flashcard) => {

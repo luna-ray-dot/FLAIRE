@@ -21,9 +21,24 @@ class AudioLearningService extends ChangeNotifier {
 
   bool _isInitialized = false;
   bool _isPlaying = false;
+  bool _isPaused = false;
   String? _currentAudioUrl;
   StreamSubscription<Duration>? _positionSubscription;
   StreamSubscription<Duration>? _durationSubscription;
+  
+  // TTS state management
+  String? _currentText;
+  double _currentRate = 0.5;
+  String _currentLanguage = 'en-US';
+  double _currentVolume = 1.0;
+  double _currentPitch = 1.0;
+  Function(String, int, int)? _currentOnWordBoundary;
+  VoidCallback? _currentOnComplete;
+  int _currentWordIndex = 0;
+  List<String> _currentWords = [];
+  List<int> _wordStarts = [];
+  List<int> _wordEnds = [];
+  Timer? _highlightTimer;
 
   /// Initialize audio learning service
   Future<void> initialize() async {
@@ -63,54 +78,233 @@ class AudioLearningService extends ChangeNotifier {
     double pitch = 1.0,
     Function(String word, int start, int end)? onWordBoundary,
     VoidCallback? onComplete,
+    int? startFromPosition,
   }) async {
     try {
       if (!_isInitialized) {
         await initialize();
       }
 
+      // Store current TTS parameters
+      _currentText = text;
+      _currentRate = rate;
+      _currentLanguage = language;
+      _currentVolume = volume;
+      _currentPitch = pitch;
+      _currentOnWordBoundary = onWordBoundary;
+      _currentOnComplete = onComplete;
+
       await _flutterTts.setLanguage(language);
       await _flutterTts.setSpeechRate(rate);
       await _flutterTts.setVolume(volume);
       await _flutterTts.setPitch(pitch);
 
-      // Set up progress handler for word highlighting
+      // Parse text into words if we need word boundary tracking
       if (onWordBoundary != null) {
+        _parseTextIntoWords(text);
+        
+        // If starting from a specific position, find the word index
+        if (startFromPosition != null) {
+          _currentWordIndex = _findWordIndexAtPosition(startFromPosition);
+        } else {
+          _currentWordIndex = 0;
+        }
+
+        // Try native handler first (works on iOS sometimes)
         try {
           _flutterTts.setProgressHandler(
               (String word, int start, int end, String text) {
+            Logger.info('Native progress: $word at $start-$end');
             onWordBoundary(word, start, end);
           });
         } catch (e) {
-          Logger.warning('Progress handler not supported: $e');
-          // Fallback: simulate word-by-word highlighting
-          _simulateWordHighlighting(text, rate, onWordBoundary);
+          Logger.info('Progress handler not available, using simulation');
         }
+
+        // ALWAYS use simulation as backup since progress handler rarely works
+        _simulateWordHighlighting(text, rate, onWordBoundary, startFromIndex: _currentWordIndex);
       }
 
       // Set up completion handler
       _flutterTts.setCompletionHandler(() {
         _isPlaying = false;
+        _isPaused = false;
         notifyListeners();
         onComplete?.call();
       });
 
       _isPlaying = true;
+      _isPaused = false;
       notifyListeners();
-      await _flutterTts.speak(text);
+      
+      // If starting from a position, speak from that point
+      final textToSpeak = startFromPosition != null 
+          ? _getTextFromPosition(startFromPosition)
+          : text;
+      
+      await _flutterTts.speak(textToSpeak);
     } catch (e) {
       Logger.error('Error speaking text: $e');
       _isPlaying = false;
+      _isPaused = false;
       notifyListeners();
     }
   }
+
+  /// Parse text into words and track positions
+  void _parseTextIntoWords(String text) {
+    _currentWords.clear();
+    _wordStarts.clear();
+    _wordEnds.clear();
+
+    final words = text.split(RegExp(r'(\s+)'));
+    int currentPosition = 0;
+
+    for (final word in words) {
+      if (word.trim().isNotEmpty) {
+        _currentWords.add(word);
+        _wordStarts.add(currentPosition);
+        _wordEnds.add(currentPosition + word.length);
+      }
+      currentPosition += word.length;
+    }
+  }
+
+  /// Find word index at a given character position
+  int _findWordIndexAtPosition(int position) {
+    for (int i = 0; i < _wordStarts.length; i++) {
+      if (position >= _wordStarts[i] && position < _wordEnds[i]) {
+        return i;
+      }
+    }
+    return 0;
+  }
+
+  /// Get text starting from a specific character position
+  String _getTextFromPosition(int position) {
+    if (_currentText == null || position >= _currentText!.length) {
+      return _currentText ?? '';
+    }
+    return _currentText!.substring(position);
+  }
+
+  /// Toggle pause/resume
+  Future<void> togglePause() async {
+    if (_isPaused) {
+      await resume();
+    } else {
+      await pause();
+    }
+  }
+
+  /// Pause TTS
+  Future<void> pause() async {
+    if (!_isPlaying || _isPaused) return;
+
+    try {
+      await _flutterTts.pause();
+      _isPaused = true;
+      _highlightTimer?.cancel();
+      notifyListeners();
+      Logger.info('TTS paused at word $_currentWordIndex');
+    } catch (e) {
+      Logger.error('Error pausing TTS: $e');
+    }
+  }
+
+  /// Resume TTS from where it was paused
+  Future<void> resume() async {
+    if (!_isPaused || _currentText == null) return;
+
+    try {
+      _isPaused = false;
+      notifyListeners();
+      
+      // Resume from current word index
+      if (_currentWordIndex < _wordStarts.length) {
+        final resumePosition = _wordStarts[_currentWordIndex];
+        await speakText(
+          text: _currentText!,
+          language: _currentLanguage,
+          rate: _currentRate,
+          volume: _currentVolume,
+          pitch: _currentPitch,
+          onWordBoundary: _currentOnWordBoundary,
+          onComplete: _currentOnComplete,
+          startFromPosition: resumePosition,
+        );
+      }
+      
+      Logger.info('TTS resumed from word $_currentWordIndex');
+    } catch (e) {
+      Logger.error('Error resuming TTS: $e');
+    }
+  }
+
+  /// Restart TTS from the beginning
+  Future<void> restart() async {
+    if (_currentText == null) return;
+
+    try {
+      await stopSpeech();
+      _currentWordIndex = 0;
+      
+      await speakText(
+        text: _currentText!,
+        language: _currentLanguage,
+        rate: _currentRate,
+        volume: _currentVolume,
+        pitch: _currentPitch,
+        onWordBoundary: _currentOnWordBoundary,
+        onComplete: _currentOnComplete,
+      );
+      
+      Logger.info('TTS restarted from beginning');
+    } catch (e) {
+      Logger.error('Error restarting TTS: $e');
+    }
+  }
+
+  /// Start TTS from a specific character position
+  Future<void> startFromPosition(int position) async {
+    if (_currentText == null) return;
+
+    try {
+      await stopSpeech();
+      
+      await speakText(
+        text: _currentText!,
+        language: _currentLanguage,
+        rate: _currentRate,
+        volume: _currentVolume,
+        pitch: _currentPitch,
+        onWordBoundary: _currentOnWordBoundary,
+        onComplete: _currentOnComplete,
+        startFromPosition: position,
+      );
+      
+      Logger.info('TTS started from position $position');
+    } catch (e) {
+      Logger.error('Error starting from position: $e');
+    }
+  }
+
+  /// Check if TTS is currently playing
+  bool get isPlaying => _isPlaying && !_isPaused;
+  
+  /// Check if TTS is paused
+  bool get isPaused => _isPaused;
 
   /// Simulate word-by-word highlighting when progress handler is not available
   void _simulateWordHighlighting(
     String text,
     double rate,
-    Function(String word, int start, int end) onWordBoundary,
-  ) {
+    Function(String word, int start, int end) onWordBoundary, {
+    int startFromIndex = 0,
+  }) {
+    Logger.info(
+        'Starting word simulation for ${text.length} chars at rate $rate from index $startFromIndex');
+
     final words = text.split(RegExp(r'(\s+)'));
     int currentPosition = 0;
 
@@ -119,6 +313,9 @@ class AudioLearningService extends ChangeNotifier {
     // rate = 0.5 means slower, so multiply by 2
     final baseDelayMs = (60000 / 150) / rate; // milliseconds per word
 
+    Logger.info('Base delay: ${baseDelayMs}ms per word');
+    int wordCount = 0;
+
     for (int i = 0; i < words.length; i++) {
       final word = words[i];
       if (word.trim().isEmpty) {
@@ -126,49 +323,47 @@ class AudioLearningService extends ChangeNotifier {
         continue;
       }
 
+      // Skip words before startFromIndex
+      if (wordCount < startFromIndex) {
+        wordCount++;
+        currentPosition += word.length;
+        continue;
+      }
+
       final start = currentPosition;
       final end = start + word.length;
 
-      // Schedule highlight update
+      // Schedule highlight update (adjusted for skipped words)
+      final adjustedWordCount = wordCount - startFromIndex;
       Future.delayed(
-        Duration(milliseconds: (i * baseDelayMs).round()),
+        Duration(milliseconds: (adjustedWordCount * baseDelayMs).round()),
         () {
-          if (_isPlaying) {
+          if (_isPlaying && !_isPaused) {
+            _currentWordIndex = wordCount;
+            Logger.info('Highlighting: "$word" at $start-$end');
             onWordBoundary(word, start, end);
           }
         },
       );
 
+      wordCount++;
       currentPosition += word.length;
     }
+
+    Logger.info('Scheduled ${wordCount - startFromIndex} words for highlighting');
   }
 
   /// Stop speech
   Future<void> stopSpeech() async {
     try {
+      _highlightTimer?.cancel();
       await _flutterTts.stop();
       _isPlaying = false;
+      _isPaused = false;
+      _currentWordIndex = 0;
       notifyListeners();
     } catch (e) {
       Logger.error('Error stopping speech: $e');
-    }
-  }
-
-  /// Pause speech
-  Future<void> pauseSpeech() async {
-    try {
-      await _flutterTts.pause();
-    } catch (e) {
-      Logger.error('Error pausing speech: $e');
-    }
-  }
-
-  /// Resume speech
-  Future<void> resumeSpeech() async {
-    try {
-      await _flutterTts.speak('');
-    } catch (e) {
-      Logger.error('Error resuming speech: $e');
     }
   }
 
@@ -698,9 +893,6 @@ class AudioLearningService extends ChangeNotifier {
 
     return lastActivity;
   }
-
-  /// Check if audio is currently playing
-  bool get isPlaying => _isPlaying;
 
   /// Get current audio URL
   String? get currentAudioUrl => _currentAudioUrl;

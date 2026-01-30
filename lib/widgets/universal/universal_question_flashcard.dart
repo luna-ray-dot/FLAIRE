@@ -66,6 +66,7 @@ class UniversalQuestionFlashcard extends StatefulWidget {
     this.highlightStart = -1,
     this.highlightEnd = -1,
     this.currentTtsText = '',
+    this.onTextTap,
   });
   final String question;
   final List<String> options;
@@ -125,6 +126,7 @@ class UniversalQuestionFlashcard extends StatefulWidget {
   final int highlightStart;
   final int highlightEnd;
   final String currentTtsText;
+  final Function(int position)? onTextTap; // Callback when text is double-tapped
 
   @override
   State<UniversalQuestionFlashcard> createState() =>
@@ -182,6 +184,8 @@ class _UniversalQuestionFlashcardState extends State<UniversalQuestionFlashcard>
     // Auto-scroll when highlight position changes
     if (widget.highlightStart != oldWidget.highlightStart &&
         widget.highlightStart >= 0) {
+      print(
+          '📜 SCROLL: Highlight changed from ${oldWidget.highlightStart} to ${widget.highlightStart}');
       _autoScrollToHighlight();
     }
   }
@@ -757,7 +761,30 @@ class _UniversalQuestionFlashcardState extends State<UniversalQuestionFlashcard>
     if (widget.currentTtsText.isEmpty ||
         widget.highlightStart < 0 ||
         widget.highlightEnd < 0) {
-      return Text(text, style: baseStyle);
+      return GestureDetector(
+        onDoubleTapDown: (details) {
+          if (widget.onTextTap != null) {
+            // Calculate approximate character position
+            final textLength = text.length;
+            final tapPosition = details.localPosition.dx;
+            final charPosition = (tapPosition / 500 * textLength).round().clamp(0, textLength - 1);
+            
+            // Convert to absolute position in TTS text
+            final ttsText = widget.currentTtsText.isNotEmpty ? widget.currentTtsText : text;
+            final textInTts = text.trim();
+            final textStartInTts = ttsText.indexOf(textInTts);
+            
+            if (textStartInTts >= 0) {
+              final absolutePosition = textStartInTts + charPosition;
+              widget.onTextTap!(absolutePosition);
+            } else {
+              // If text not found in TTS text, just use the tap position
+              widget.onTextTap!(charPosition);
+            }
+          }
+        },
+        child: Text(text, style: baseStyle),
+      );
     }
 
     // Find where this text appears in the full TTS text
@@ -827,9 +854,33 @@ class _UniversalQuestionFlashcardState extends State<UniversalQuestionFlashcard>
       ));
     }
 
-    return RichText(
-      key: _highlightedTextKey, // Add key for tracking
-      text: TextSpan(children: spans),
+    return GestureDetector(
+      onDoubleTapDown: (details) {
+        // Calculate approximate character position from tap
+        if (widget.onTextTap != null) {
+          // Simple estimation: divide text into character positions
+          // This is approximate - would need TextPainter for exact position
+          final textLength = text.length;
+          final tapPosition = details.localPosition.dx;
+          
+          // Rough estimate assuming even character distribution
+          final charPosition = (tapPosition / 500 * textLength).round().clamp(0, textLength - 1);
+          
+          // Convert relative position to absolute position in TTS text
+          final ttsText = widget.currentTtsText;
+          final textInTts = text.trim();
+          final textStartInTts = ttsText.indexOf(textInTts);
+          
+          if (textStartInTts >= 0) {
+            final absolutePosition = textStartInTts + charPosition;
+            widget.onTextTap!(absolutePosition);
+          }
+        }
+      },
+      child: RichText(
+        key: _highlightedTextKey, // Add key for tracking
+        text: TextSpan(children: spans),
+      ),
     );
   }
 
