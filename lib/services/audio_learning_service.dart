@@ -54,13 +54,15 @@ class AudioLearningService extends ChangeNotifier {
     }
   }
 
-  /// Convert text to speech
+  /// Convert text to speech with optional progress callback
   Future<void> speakText({
     required String text,
     String language = 'en-US',
     double rate = 0.5,
     double volume = 1.0,
     double pitch = 1.0,
+    Function(String word, int start, int end)? onWordBoundary,
+    VoidCallback? onComplete,
   }) async {
     try {
       if (!_isInitialized) {
@@ -71,6 +73,21 @@ class AudioLearningService extends ChangeNotifier {
       await _flutterTts.setSpeechRate(rate);
       await _flutterTts.setVolume(volume);
       await _flutterTts.setPitch(pitch);
+
+      // Set up progress handler for word highlighting
+      if (onWordBoundary != null) {
+        _flutterTts
+            .setProgressHandler((String word, int start, int end, String text) {
+          onWordBoundary(word, start, end);
+        });
+      }
+
+      // Set up completion handler
+      _flutterTts.setCompletionHandler(() {
+        _isPlaying = false;
+        notifyListeners();
+        onComplete?.call();
+      });
 
       _isPlaying = true;
       notifyListeners();

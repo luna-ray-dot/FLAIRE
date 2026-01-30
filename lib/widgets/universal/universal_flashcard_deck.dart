@@ -63,6 +63,9 @@ class UniversalFlashcardDeck extends StatefulWidget {
     this.topic,
     this.examId,
     this.controller,
+    this.highlightStart = -1,
+    this.highlightEnd = -1,
+    this.currentTtsText = '',
   });
   final List<Map<String, dynamic>> questions;
   final Duration? timePerQuestion;
@@ -79,6 +82,10 @@ class UniversalFlashcardDeck extends StatefulWidget {
   final String? topic;
   final String? examId;
   final UniversalFlashcardDeckController? controller;
+  // TTS Highlighting
+  final int highlightStart;
+  final int highlightEnd;
+  final String currentTtsText;
 
   @override
   State<UniversalFlashcardDeck> createState() => _UniversalFlashcardDeckState();
@@ -491,6 +498,10 @@ class _UniversalFlashcardDeckState extends State<UniversalFlashcardDeck> {
         conceptNotes: currentQuestionData['conceptNotes'] as String?,
         example: currentQuestionData['example'] as String?,
         correctAnswerIndex: currentQuestionData['correctAnswerIndex'] as int?,
+        // TTS Highlighting
+        highlightStart: widget.highlightStart,
+        highlightEnd: widget.highlightEnd,
+        currentTtsText: widget.currentTtsText,
       ),
     );
   }

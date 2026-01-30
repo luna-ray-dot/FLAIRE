@@ -91,6 +91,11 @@ class _FlashcardSessionScreenState extends State<FlashcardSessionScreen> {
   bool _showingXpGain = false;
   int _xpGained = 0;
 
+  // TTS Highlighting State
+  int _highlightStart = -1;
+  int _highlightEnd = -1;
+  String _currentTtsText = '';
+
   // 🎯 Active Recall State (kept fields that are actively used)
   int _currentHintLevel = 0; // 0 = no hint shown, 1-3 = hint levels
   List<String> _progressiveHints = [];
@@ -316,7 +321,28 @@ class _FlashcardSessionScreenState extends State<FlashcardSessionScreen> {
 
               final textToSpeak = contentBuffer.toString();
               if (textToSpeak.isNotEmpty) {
-                await _audio.speakText(text: textToSpeak);
+                setState(() {
+                  _currentTtsText = textToSpeak;
+                  _highlightStart = -1;
+                  _highlightEnd = -1;
+                });
+
+                await _audio.speakText(
+                  text: textToSpeak,
+                  onWordBoundary: (word, start, end) {
+                    setState(() {
+                      _highlightStart = start;
+                      _highlightEnd = end;
+                    });
+                  },
+                  onComplete: () {
+                    setState(() {
+                      _highlightStart = -1;
+                      _highlightEnd = -1;
+                      _currentTtsText = '';
+                    });
+                  },
+                );
               }
 
               // ignore: unawaited_futures
@@ -361,6 +387,9 @@ class _FlashcardSessionScreenState extends State<FlashcardSessionScreen> {
               // Fullscreen flashcard - no container, no padding, no GlassCard
               return UniversalFlashcardDeck(
                 controller: _deckController,
+                highlightStart: _highlightStart,
+                highlightEnd: _highlightEnd,
+                currentTtsText: _currentTtsText,
                 questions: studyProvider.currentFlashcards
                     .map(
                       (flashcard) => {

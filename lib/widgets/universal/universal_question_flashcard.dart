@@ -62,6 +62,10 @@ class UniversalQuestionFlashcard extends StatefulWidget {
     this.conceptNotes,
     this.example,
     this.correctAnswerIndex,
+    // TTS Highlighting
+    this.highlightStart = -1,
+    this.highlightEnd = -1,
+    this.currentTtsText = '',
   });
   final String question;
   final List<String> options;
@@ -116,6 +120,11 @@ class UniversalQuestionFlashcard extends StatefulWidget {
   final String? conceptNotes; // Study material (shown on front body)
   final String? example; // Practical example
   final int? correctAnswerIndex; // Index of correct option (0-3)
+
+  // TTS Highlighting
+  final int highlightStart;
+  final int highlightEnd;
+  final String currentTtsText;
 
   @override
   State<UniversalQuestionFlashcard> createState() =>
@@ -372,9 +381,9 @@ class _UniversalQuestionFlashcardState extends State<UniversalQuestionFlashcard>
                     color: Colors.orange.shade300, size: 24),
                 const SizedBox(width: 10),
                 Expanded(
-                  child: Text(
+                  child: _buildHighlightedText(
                     widget.concept!,
-                    style: const TextStyle(
+                    const TextStyle(
                       fontSize: 32, // Increased from 20
                       fontWeight: FontWeight.bold,
                       color: Colors.white,
@@ -398,10 +407,10 @@ class _UniversalQuestionFlashcardState extends State<UniversalQuestionFlashcard>
                     _buildDiagramDisplay(),
                     const SizedBox(height: 16),
                   ],
-                  // Concept Notes
-                  Text(
+                  // Concept Notes with smart highlighting
+                  _buildHighlightedText(
                     widget.conceptNotes!,
-                    style: const TextStyle(
+                    const TextStyle(
                       fontSize: 24, // Increased from 16
                       height: 1.6,
                       color: Colors.white,
@@ -438,9 +447,9 @@ class _UniversalQuestionFlashcardState extends State<UniversalQuestionFlashcard>
                             ],
                           ),
                           const SizedBox(height: 8),
-                          Text(
+                          _buildHighlightedText(
                             widget.example!,
-                            style: const TextStyle(
+                            const TextStyle(
                               fontSize: 20, // Increased from 14
                               height: 1.5,
                               color: Colors.white,
@@ -753,6 +762,81 @@ class _UniversalQuestionFlashcardState extends State<UniversalQuestionFlashcard>
     return Colors.white.withValues(alpha: 0.9);
   }
 
+  /// Build text with smart highlighting for TTS
+  Widget _buildHighlightedText(String text, TextStyle baseStyle) {
+    // No highlighting if not speaking or no range
+    if (widget.currentTtsText.isEmpty ||
+        widget.highlightStart < 0 ||
+        widget.highlightEnd < 0 ||
+        !widget.currentTtsText.contains(text.trim())) {
+      return Text(text, style: baseStyle);
+    }
+
+    // Find where this text appears in the full TTS text
+    final ttsText = widget.currentTtsText;
+    final textInTts = text.trim();
+    final textStartInTts = ttsText.indexOf(textInTts);
+
+    if (textStartInTts < 0) {
+      return Text(text, style: baseStyle);
+    }
+
+    final textEndInTts = textStartInTts + textInTts.length;
+
+    // Check if highlight overlaps with this text
+    if (widget.highlightEnd < textStartInTts ||
+        widget.highlightStart > textEndInTts) {
+      return Text(text, style: baseStyle);
+    }
+
+    // Calculate relative positions within this text
+    final relativeStart =
+        (widget.highlightStart - textStartInTts).clamp(0, text.length);
+    final relativeEnd =
+        (widget.highlightEnd - textStartInTts).clamp(0, text.length);
+
+    // Build text spans with highlighting
+    final spans = <TextSpan>[];
+
+    // Before highlight
+    if (relativeStart > 0) {
+      spans.add(TextSpan(
+        text: text.substring(0, relativeStart),
+        style: baseStyle,
+      ));
+    }
+
+    // Highlighted portion with gradient effect
+    if (relativeEnd > relativeStart) {
+      spans.add(TextSpan(
+        text: text.substring(relativeStart, relativeEnd),
+        style: baseStyle.copyWith(
+          backgroundColor: Colors.amber.withValues(alpha: 0.4),
+          fontWeight: FontWeight.w700,
+          shadows: [
+            Shadow(
+              color: Colors.amber.withValues(alpha: 0.8),
+              blurRadius: 8,
+              offset: const Offset(0, 0),
+            ),
+          ],
+        ),
+      ));
+    }
+
+    // After highlight
+    if (relativeEnd < text.length) {
+      spans.add(TextSpan(
+        text: text.substring(relativeEnd),
+        style: baseStyle,
+      ));
+    }
+
+    return RichText(
+      text: TextSpan(children: spans),
+    );
+  }
+
   Widget _buildHintButton() {
     return SizedBox(
       width: double.infinity,
@@ -911,9 +995,9 @@ class _UniversalQuestionFlashcardState extends State<UniversalQuestionFlashcard>
                   ],
                 ),
                 const SizedBox(height: 12),
-                Text(
+                _buildHighlightedText(
                   widget.question,
-                  style: const TextStyle(
+                  const TextStyle(
                     color: Colors.white,
                     fontSize: 22, // Increased from 16
                     fontWeight: FontWeight.w500,
@@ -967,9 +1051,9 @@ class _UniversalQuestionFlashcardState extends State<UniversalQuestionFlashcard>
                     ],
                   ),
                   const SizedBox(height: 8),
-                  Text(
+                  _buildHighlightedText(
                     widget.explanation!,
-                    style: const TextStyle(
+                    const TextStyle(
                       fontSize: 20, // Increased from 14
                       color: Colors.white,
                       height: 1.4,
@@ -1057,9 +1141,9 @@ class _UniversalQuestionFlashcardState extends State<UniversalQuestionFlashcard>
                 ),
                 const SizedBox(width: 12),
                 Expanded(
-                  child: Text(
+                  child: _buildHighlightedText(
                     option,
-                    style: const TextStyle(
+                    const TextStyle(
                       color: Colors.white,
                       fontSize: 22, // Increased from 15
                       height: 1.3,
