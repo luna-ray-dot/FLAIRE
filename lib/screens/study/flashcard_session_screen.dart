@@ -431,7 +431,8 @@ class _FlashcardSessionScreenState extends State<FlashcardSessionScreen> {
                 highlightEnd: _highlightEnd,
                 currentTtsText: _currentTtsText,
                 onTextTap: (position) async {
-                  print('📍 TAP at position $position, starting TTS from there');
+                  print(
+                      '📍 TAP at position $position, starting TTS from there');
                   await _audio.startFromPosition(position);
                 },
                 questions: studyProvider.currentFlashcards

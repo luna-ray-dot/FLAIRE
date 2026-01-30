@@ -126,7 +126,8 @@ class UniversalQuestionFlashcard extends StatefulWidget {
   final int highlightStart;
   final int highlightEnd;
   final String currentTtsText;
-  final Function(int position)? onTextTap; // Callback when text is double-tapped
+  final Function(int position)?
+      onTextTap; // Callback when text is double-tapped
 
   @override
   State<UniversalQuestionFlashcard> createState() =>
@@ -767,13 +768,16 @@ class _UniversalQuestionFlashcardState extends State<UniversalQuestionFlashcard>
             // Calculate approximate character position
             final textLength = text.length;
             final tapPosition = details.localPosition.dx;
-            final charPosition = (tapPosition / 500 * textLength).round().clamp(0, textLength - 1);
-            
+            final charPosition = (tapPosition / 500 * textLength)
+                .round()
+                .clamp(0, textLength - 1);
+
             // Convert to absolute position in TTS text
-            final ttsText = widget.currentTtsText.isNotEmpty ? widget.currentTtsText : text;
+            final ttsText =
+                widget.currentTtsText.isNotEmpty ? widget.currentTtsText : text;
             final textInTts = text.trim();
             final textStartInTts = ttsText.indexOf(textInTts);
-            
+
             if (textStartInTts >= 0) {
               final absolutePosition = textStartInTts + charPosition;
               widget.onTextTap!(absolutePosition);
@@ -862,15 +866,16 @@ class _UniversalQuestionFlashcardState extends State<UniversalQuestionFlashcard>
           // This is approximate - would need TextPainter for exact position
           final textLength = text.length;
           final tapPosition = details.localPosition.dx;
-          
+
           // Rough estimate assuming even character distribution
-          final charPosition = (tapPosition / 500 * textLength).round().clamp(0, textLength - 1);
-          
+          final charPosition =
+              (tapPosition / 500 * textLength).round().clamp(0, textLength - 1);
+
           // Convert relative position to absolute position in TTS text
           final ttsText = widget.currentTtsText;
           final textInTts = text.trim();
           final textStartInTts = ttsText.indexOf(textInTts);
-          
+
           if (textStartInTts >= 0) {
             final absolutePosition = textStartInTts + charPosition;
             widget.onTextTap!(absolutePosition);
