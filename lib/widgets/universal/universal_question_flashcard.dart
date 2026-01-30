@@ -283,65 +283,20 @@ class _UniversalQuestionFlashcardState extends State<UniversalQuestionFlashcard>
   }
 
   LinearGradient _getModeGradient({bool isBack = false}) {
-    switch (widget.mode) {
-      case 'battle':
-        return LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: isBack
-              ? [
-                  const Color(0xFFf093fb),
-                  const Color(0xFFf5576c),
-                ]
-              : [
-                  const Color(0xFF667eea),
-                  const Color(0xFF764ba2),
-                ],
-        );
-      case 'exam':
-        return LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: isBack
-              ? [
-                  const Color(0xFFff9a9e),
-                  const Color(0xFFfecfef),
-                ]
-              : [
-                  const Color(0xFFa8edea),
-                  const Color(0xFFfed6e3),
-                ],
-        );
-      case 'practice':
-        return LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: isBack
-              ? [
-                  const Color(0xFFfa709a),
-                  const Color(0xFFfee140),
-                ]
-              : [
-                  const Color(0xFF4facfe),
-                  const Color(0xFF00f2fe),
-                ],
-        );
-      case 'study':
-      default:
-        return LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: isBack
-              ? [
-                  const Color(0xFFffecd2),
-                  const Color(0xFFfcb69f),
-                ]
-              : [
-                  const Color(0xFFa8caba),
-                  const Color(0xFF5d4e75),
-                ],
-        );
-    }
+    // Dark theme for study mode (like NotebookLM)
+    return LinearGradient(
+      begin: Alignment.topLeft,
+      end: Alignment.bottomRight,
+      colors: isBack
+          ? [
+              const Color(0xFF1a1a1a), // Very dark gray
+              const Color(0xFF2d2d2d), // Dark gray
+            ]
+          : [
+              const Color(0xFF0d0d0d), // Almost black
+              const Color(0xFF1f1f1f), // Dark charcoal
+            ],
+    );
   }
 
   Widget _buildShimmerEffect() {
@@ -413,7 +368,7 @@ class _UniversalQuestionFlashcardState extends State<UniversalQuestionFlashcard>
                   child: Text(
                     widget.concept!,
                     style: const TextStyle(
-                      fontSize: 20,
+                      fontSize: 32, // Increased from 20
                       fontWeight: FontWeight.bold,
                       color: Colors.white,
                     ),
@@ -440,7 +395,7 @@ class _UniversalQuestionFlashcardState extends State<UniversalQuestionFlashcard>
                   Text(
                     widget.conceptNotes!,
                     style: const TextStyle(
-                      fontSize: 16,
+                      fontSize: 24, // Increased from 16
                       height: 1.6,
                       color: Colors.white,
                     ),
@@ -469,7 +424,7 @@ class _UniversalQuestionFlashcardState extends State<UniversalQuestionFlashcard>
                                 style: TextStyle(
                                   color: Colors.greenAccent,
                                   fontWeight: FontWeight.bold,
-                                  fontSize: 12,
+                                  fontSize: 16, // Increased from 12
                                   letterSpacing: 1.2,
                                 ),
                               ),
@@ -479,7 +434,7 @@ class _UniversalQuestionFlashcardState extends State<UniversalQuestionFlashcard>
                           Text(
                             widget.example!,
                             style: const TextStyle(
-                              fontSize: 14,
+                              fontSize: 20, // Increased from 14
                               height: 1.5,
                               color: Colors.white,
                             ),
@@ -510,7 +465,9 @@ class _UniversalQuestionFlashcardState extends State<UniversalQuestionFlashcard>
                   Expanded(
                     child: Text(
                       'Read and understand the concept, then flip to test your knowledge.',
-                      style: TextStyle(fontSize: 13, color: Colors.white70),
+                      style: TextStyle(
+                          fontSize: 18,
+                          color: Colors.white70), // Increased from 13
                     ),
                   ),
                 ],
@@ -569,7 +526,7 @@ class _UniversalQuestionFlashcardState extends State<UniversalQuestionFlashcard>
             widget.question,
             style: const TextStyle(
               color: Colors.white,
-              fontSize: 18,
+              fontSize: 26, // Increased from 18
               fontWeight: FontWeight.w500,
               height: 1.4,
             ),
@@ -747,7 +704,7 @@ class _UniversalQuestionFlashcardState extends State<UniversalQuestionFlashcard>
                             color: _getOptionTextColor(
                                 isSelected, isCorrect, isWrong),
                             fontWeight: FontWeight.bold,
-                            fontSize: 16,
+                            fontSize: 22, // Increased from 16
                           ),
                         ),
                       ),
@@ -759,7 +716,7 @@ class _UniversalQuestionFlashcardState extends State<UniversalQuestionFlashcard>
                         style: TextStyle(
                           color: _getOptionTextColor(
                               isSelected, isCorrect, isWrong),
-                          fontSize: 16,
+                          fontSize: 22, // Increased from 16
                           fontWeight:
                               isSelected ? FontWeight.w600 : FontWeight.w400,
                         ),
@@ -874,7 +831,7 @@ class _UniversalQuestionFlashcardState extends State<UniversalQuestionFlashcard>
                 widget.explanation ?? 'No explanation available.',
                 style: const TextStyle(
                   color: Colors.white,
-                  fontSize: 16,
+                  fontSize: 22, // Increased from 16
                   height: 1.5,
                 ),
               ),
@@ -916,7 +873,7 @@ class _UniversalQuestionFlashcardState extends State<UniversalQuestionFlashcard>
                       style: TextStyle(
                         color: Colors.white,
                         fontWeight: FontWeight.bold,
-                        fontSize: 12,
+                        fontSize: 16, // Increased from 12
                         letterSpacing: 1.2,
                       ),
                     ),
@@ -935,7 +892,7 @@ class _UniversalQuestionFlashcardState extends State<UniversalQuestionFlashcard>
                   style: const TextStyle(
                     color: Colors.white,
                     fontWeight: FontWeight.bold,
-                    fontSize: 12,
+                    fontSize: 16, // Increased from 12
                   ),
                 ),
               ),
@@ -964,7 +921,7 @@ class _UniversalQuestionFlashcardState extends State<UniversalQuestionFlashcard>
                       style: TextStyle(
                         color: Colors.amber,
                         fontWeight: FontWeight.bold,
-                        fontSize: 12,
+                        fontSize: 16, // Increased from 12
                         letterSpacing: 1.2,
                       ),
                     ),
@@ -975,7 +932,7 @@ class _UniversalQuestionFlashcardState extends State<UniversalQuestionFlashcard>
                   widget.question,
                   style: const TextStyle(
                     color: Colors.white,
-                    fontSize: 16,
+                    fontSize: 22, // Increased from 16
                     fontWeight: FontWeight.w500,
                     height: 1.4,
                   ),
@@ -1021,7 +978,7 @@ class _UniversalQuestionFlashcardState extends State<UniversalQuestionFlashcard>
                         style: TextStyle(
                           color: Colors.blue,
                           fontWeight: FontWeight.bold,
-                          fontSize: 12,
+                          fontSize: 16, // Increased from 12
                         ),
                       ),
                     ],
@@ -1030,7 +987,7 @@ class _UniversalQuestionFlashcardState extends State<UniversalQuestionFlashcard>
                   Text(
                     widget.explanation!,
                     style: const TextStyle(
-                      fontSize: 14,
+                      fontSize: 20, // Increased from 14
                       color: Colors.white,
                       height: 1.4,
                     ),
@@ -1110,7 +1067,7 @@ class _UniversalQuestionFlashcardState extends State<UniversalQuestionFlashcard>
                       style: const TextStyle(
                         color: Colors.white,
                         fontWeight: FontWeight.bold,
-                        fontSize: 16,
+                        fontSize: 22, // Increased from 16
                       ),
                     ),
                   ),
@@ -1121,7 +1078,7 @@ class _UniversalQuestionFlashcardState extends State<UniversalQuestionFlashcard>
                     option,
                     style: const TextStyle(
                       color: Colors.white,
-                      fontSize: 15,
+                      fontSize: 22, // Increased from 15
                       height: 1.3,
                     ),
                   ),
@@ -1165,7 +1122,7 @@ class _UniversalQuestionFlashcardState extends State<UniversalQuestionFlashcard>
               'Correct Answer: ${widget.correctAnswer}',
               style: const TextStyle(
                 color: Colors.white,
-                fontSize: 16,
+                fontSize: 22, // Increased from 16
                 fontWeight: FontWeight.bold,
               ),
             ),
@@ -1235,7 +1192,7 @@ class _UniversalQuestionFlashcardState extends State<UniversalQuestionFlashcard>
               style: TextStyle(
                 color: _getTimerColor(),
                 fontWeight: FontWeight.bold,
-                fontSize: 14,
+                fontSize: 20, // Increased from 14
               ),
             ),
           ],
@@ -1304,7 +1261,7 @@ class _UniversalQuestionFlashcardState extends State<UniversalQuestionFlashcard>
                 style: const TextStyle(
                   color: Colors.white,
                   fontWeight: FontWeight.bold,
-                  fontSize: 14,
+                  fontSize: 20, // Increased from 14
                 ),
               ),
               const SizedBox(height: 12),
@@ -1321,7 +1278,7 @@ class _UniversalQuestionFlashcardState extends State<UniversalQuestionFlashcard>
                   enabled: !widget.isAnswered,
                   style: const TextStyle(
                     color: Colors.black87,
-                    fontSize: 15,
+                    fontSize: 20, // Increased from 15
                   ),
                   decoration: const InputDecoration(
                     hintText: 'Type your essay here...',
@@ -1352,7 +1309,7 @@ class _UniversalQuestionFlashcardState extends State<UniversalQuestionFlashcard>
                               ? Colors.orange.shade300
                               : Colors.green.shade300,
                       fontWeight: FontWeight.bold,
-                      fontSize: 13,
+                      fontSize: 18, // Increased from 13
                     ),
                   ),
                   if (!widget.isAnswered)
@@ -1397,7 +1354,7 @@ class _UniversalQuestionFlashcardState extends State<UniversalQuestionFlashcard>
               style: TextStyle(
                 color: Colors.white.withValues(alpha: 0.9),
                 fontWeight: FontWeight.bold,
-                fontSize: 14,
+                fontSize: 20, // Increased from 14
               ),
             ),
           ],
@@ -1430,7 +1387,7 @@ class _UniversalQuestionFlashcardState extends State<UniversalQuestionFlashcard>
                       'Starter Code:',
                       style: TextStyle(
                         color: Colors.amber.shade300,
-                        fontSize: 12,
+                        fontSize: 18, // Increased from 12
                         fontWeight: FontWeight.bold,
                       ),
                     ),
@@ -1445,7 +1402,7 @@ class _UniversalQuestionFlashcardState extends State<UniversalQuestionFlashcard>
                   padding: const EdgeInsets.all(8),
                   textStyle: const TextStyle(
                     fontFamily: 'monospace',
-                    fontSize: 14,
+                    fontSize: 18, // Increased from 14
                   ),
                 ),
               ],
@@ -1472,7 +1429,7 @@ class _UniversalQuestionFlashcardState extends State<UniversalQuestionFlashcard>
                     : 'Write Your Code:',
                 style: TextStyle(
                   color: Colors.white.withValues(alpha: 0.9),
-                  fontSize: 12,
+                  fontSize: 18, // Increased from 12
                   fontWeight: FontWeight.bold,
                 ),
               ),
@@ -1487,7 +1444,7 @@ class _UniversalQuestionFlashcardState extends State<UniversalQuestionFlashcard>
                   enabled: !widget.isAnswered,
                   style: const TextStyle(
                     color: Color(0xFFD4D4D4), // VS Code text color
-                    fontSize: 14,
+                    fontSize: 18, // Increased from 14
                     fontFamily: 'monospace',
                   ),
                   decoration: InputDecoration(
@@ -1508,7 +1465,7 @@ class _UniversalQuestionFlashcardState extends State<UniversalQuestionFlashcard>
                     '💡 Tip: Test your code before submitting',
                     style: TextStyle(
                       color: Colors.amber.shade300,
-                      fontSize: 12,
+                      fontSize: 16, // Increased from 12
                     ),
                   ),
                   if (!widget.isAnswered)
@@ -1570,7 +1527,7 @@ class _UniversalQuestionFlashcardState extends State<UniversalQuestionFlashcard>
                 style: TextStyle(
                   color: Colors.white,
                   fontWeight: FontWeight.bold,
-                  fontSize: 14,
+                  fontSize: 20, // Increased from 14
                 ),
               ),
               const SizedBox(height: 8),
@@ -1598,7 +1555,7 @@ class _UniversalQuestionFlashcardState extends State<UniversalQuestionFlashcard>
                   style: TextStyle(
                     color: Colors.white,
                     fontWeight: FontWeight.bold,
-                    fontSize: 14,
+                    fontSize: 20, // Increased from 14
                   ),
                 ),
                 const SizedBox(height: 8),
@@ -1606,7 +1563,8 @@ class _UniversalQuestionFlashcardState extends State<UniversalQuestionFlashcard>
                   controller: _mathWorkController,
                   maxLines: 4,
                   enabled: !widget.isAnswered,
-                  style: const TextStyle(color: Colors.white, fontSize: 14),
+                  style: const TextStyle(
+                      color: Colors.white, fontSize: 20), // Increased from 14
                   decoration: InputDecoration(
                     hintText: 'Explain your steps...',
                     hintStyle:
@@ -1678,7 +1636,7 @@ class _UniversalQuestionFlashcardState extends State<UniversalQuestionFlashcard>
             '⚠️ Invalid LaTeX syntax - showing raw formula',
             style: TextStyle(
               color: Colors.orange.withValues(alpha: 0.8),
-              fontSize: 11,
+              fontSize: 16, // Increased from 11
               fontStyle: FontStyle.italic,
             ),
           ),
@@ -1731,7 +1689,7 @@ class _UniversalQuestionFlashcardState extends State<UniversalQuestionFlashcard>
           style: TextStyle(
             color: Colors.white.withValues(alpha: 0.9),
             fontWeight: FontWeight.bold,
-            fontSize: 14,
+            fontSize: 20, // Increased from 14
           ),
         ),
         const SizedBox(height: 16),
@@ -1852,7 +1810,7 @@ class _UniversalQuestionFlashcardState extends State<UniversalQuestionFlashcard>
             style: TextStyle(
               color: Colors.white,
               fontWeight: FontWeight.bold,
-              fontSize: 14,
+              fontSize: 20, // Increased from 14
             ),
           ),
           const SizedBox(height: 12),
