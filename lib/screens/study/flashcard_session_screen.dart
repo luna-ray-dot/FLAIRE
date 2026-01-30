@@ -483,34 +483,6 @@ class _FlashcardSessionScreenState extends State<FlashcardSessionScreen> {
     );
   }
 
-  Widget _buildSmartToolbar() {
-    return Align(
-      alignment: Alignment.centerRight,
-      child: Wrap(
-        spacing: AppTheme.spacingS,
-        children: [
-          // 🎯 NEW: Progressive Hints Button
-          ElevatedButton.icon(
-            icon: const Icon(Icons.lightbulb_outline),
-            label: Text(_currentHintLevel == 0
-                ? 'Need Hint?'
-                : 'Hint ${_currentHintLevel}/3'),
-            onPressed: _currentHintLevel < 3 ? _showNextHint : null,
-            style: ElevatedButton.styleFrom(
-              backgroundColor: Colors.amber.withValues(alpha: 0.2),
-              foregroundColor: Colors.amber,
-            ),
-          ),
-          ElevatedButton.icon(
-            icon: const Icon(Icons.tips_and_updates),
-            label: const Text('AI Explain'),
-            onPressed: _aiEnabled ? _showAIExplain : null,
-          ),
-        ],
-      ),
-    );
-  }
-
   /// Study Tools Drawer - contains hints, interleaved practice, bookmarks, help
   void _showStudyToolsDrawer() {
     showModalBottomSheet(
