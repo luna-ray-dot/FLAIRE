@@ -39,6 +39,52 @@ class AudioLearningService extends ChangeNotifier {
   List<int> _wordStarts = [];
   List<int> _wordEnds = [];
   Timer? _highlightTimer;
+  Timer? _wordSimulationTimer; // Main timer for word simulation coordination
+
+  /// Update TTS speed in real-time (restarts from current word)
+  Future<void> updateSpeed(double newRate) async {
+    if (!_isPlaying || _currentText == null) {
+      _currentRate = newRate;
+      return;
+    }
+
+    Logger.info(
+        '🔄 Speed change: ${_currentRate}x → ${newRate}x at word $_currentWordIndex');
+
+    final wasPlaying = _isPlaying && !_isPaused;
+    final currentIndex = _currentWordIndex;
+
+    // Cancel current simulation timer
+    _wordSimulationTimer?.cancel();
+
+    // Stop current TTS
+    await _flutterTts.stop();
+
+    // Update rate
+    _currentRate = newRate;
+    await _flutterTts.setSpeechRate(newRate);
+
+    if (wasPlaying) {
+      // Restart from current word with new rate
+      _isPlaying = true;
+      _isPaused = false;
+
+      // Start speaking from current position
+      await _flutterTts.speak(_currentText!);
+
+      // Restart simulation from current word
+      _simulateWordHighlighting(
+        _currentText!,
+        newRate,
+        _currentOnWordBoundary!,
+        startFromIndex: currentIndex,
+      );
+
+      Logger.info('✅ Resumed at ${newRate}x from word $currentIndex');
+    }
+
+    notifyListeners();
+  }
 
   /// Initialize audio learning service
   Future<void> initialize() async {
@@ -304,7 +350,10 @@ class AudioLearningService extends ChangeNotifier {
     int startFromIndex = 0,
   }) {
     Logger.info(
-        'Starting word simulation for ${text.length} chars at rate $rate from index $startFromIndex');
+        '🎬 Starting word simulation: ${text.length} chars at ${rate}x from word $startFromIndex');
+
+    // Cancel any existing simulation
+    _wordSimulationTimer?.cancel();
 
     // Split by whitespace but preserve word boundaries properly
     final RegExp wordPattern = RegExp(r'\S+');
@@ -319,58 +368,72 @@ class AudioLearningService extends ChangeNotifier {
       ends.add(match.end);
     }
 
+    // Store words for state management
+    _currentWords = words;
+    _wordStarts = starts;
+    _wordEnds = ends;
+
     // Calculate delay between words based on speech rate
-    // Adjusted formula for better sync with actual TTS
-    // Average: 150 words/min at rate 1.0, but account for word length
+    // Average: 150 words/min at rate 1.0, adjusted for word length
     final baseWordsPerMinute = 150 * rate;
-    final baseDelayMs = (60000 / baseWordsPerMinute); // milliseconds per word
+    final baseDelayMs = (60000 / baseWordsPerMinute);
 
-    Logger.info('Base delay: ${baseDelayMs.toStringAsFixed(0)}ms per word');
+    Logger.info(
+        '⏱️ Base delay: ${baseDelayMs.toStringAsFixed(0)}ms/word at ${rate}x');
 
-    int wordCount = 0;
-    for (int i = 0; i < words.length; i++) {
-      // Skip words before startFromIndex
-      if (i < startFromIndex) {
-        continue;
+    // Use iterative timer instead of multiple Future.delayed for cancellability
+    int currentIndex = startFromIndex;
+
+    void scheduleNextWord() {
+      if (currentIndex >= words.length) {
+        Logger.info('✅ Completed all words');
+        return;
       }
 
-      final word = words[i];
-      final start = starts[i];
-      final end = ends[i];
+      if (!_isPlaying || _isPaused) {
+        Logger.info('⏸️ Stopped at word $currentIndex');
+        return;
+      }
 
-      // Calculate cumulative delay from start
-      double cumulativeDelay = 0;
-      for (int j = startFromIndex; j <= i; j++) {
-        if (j < i) {
-          final prevWord = words[j];
-          // Adjust delay based on word length (longer words take longer to say)
-          final prevMultiplier = 1.0 + (prevWord.length * 0.05);
-          cumulativeDelay += baseDelayMs * prevMultiplier;
+      final word = words[currentIndex];
+      final start = starts[currentIndex];
+      final end = ends[currentIndex];
+
+      // Calculate delay for this word
+      final wordMultiplier = 1.0 + (word.length * 0.05);
+      final wordDelay = (baseDelayMs * wordMultiplier).round();
+
+      _wordSimulationTimer = Timer(Duration(milliseconds: wordDelay), () {
+        if (_isPlaying && !_isPaused) {
+          _currentWordIndex = currentIndex;
+          Logger.info(
+              '🎯 Word $currentIndex: "$word" at $start-$end (${rate}x)');
+          onWordBoundary(word, start, end);
+
+          currentIndex++;
+          scheduleNextWord();
         }
-      }
-
-      // Schedule highlight update
-      Future.delayed(
-        Duration(milliseconds: cumulativeDelay.round()),
-        () {
-          if (_isPlaying && !_isPaused) {
-            _currentWordIndex = i;
-            Logger.info('Highlighting: "$word" at $start-$end');
-            onWordBoundary(word, start, end);
-          }
-        },
-      );
-
-      wordCount++;
+      });
     }
 
-    Logger.info('Scheduled $wordCount words for highlighting');
+    // Trigger first word immediately if starting from beginning
+    if (startFromIndex == 0) {
+      if (words.isNotEmpty) {
+        _currentWordIndex = 0;
+        onWordBoundary(words[0], starts[0], ends[0]);
+        currentIndex = 1;
+      }
+    }
+
+    scheduleNextWord();
+    Logger.info('📝 Scheduled ${words.length - startFromIndex} words');
   }
 
   /// Stop speech
   Future<void> stopSpeech() async {
     try {
       _highlightTimer?.cancel();
+      _wordSimulationTimer?.cancel();
       await _flutterTts.stop();
       _isPlaying = false;
       _isPaused = false;

@@ -290,7 +290,7 @@ class _FlashcardSessionScreenState extends State<FlashcardSessionScreen> {
                 ),
               ],
             ),
-            onPressed: () {
+            onPressed: () async {
               setState(() {
                 // Cycle through speeds: 0.5 → 0.75 → 1.0 → 1.25 → 1.5 → 0.5
                 if (_ttsSpeed == 0.5) {
@@ -305,6 +305,12 @@ class _FlashcardSessionScreenState extends State<FlashcardSessionScreen> {
                   _ttsSpeed = 0.5;
                 }
               });
+
+              // Update speed in real-time if TTS is playing
+              if (_audio.isPlaying) {
+                await _audio.updateSpeed(_ttsSpeed);
+                print('🔄 TTS speed updated to ${_ttsSpeed}x');
+              }
             },
           ),
           // Quick TTS control - Read current content aloud with pause/resume/restart
