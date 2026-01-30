@@ -125,10 +125,8 @@ class UniversalQuestionFlashcard extends StatefulWidget {
 class _UniversalQuestionFlashcardState extends State<UniversalQuestionFlashcard>
     with TickerProviderStateMixin {
   late AnimationController _flipController;
-  late AnimationController _pulseController;
   late AnimationController _shimmerController;
   late Animation<double> _flipAnimation;
-  late Animation<double> _pulseAnimation;
   late Animation<double> _shimmerAnimation;
 
   // Controllers for new question types
@@ -153,11 +151,6 @@ class _UniversalQuestionFlashcardState extends State<UniversalQuestionFlashcard>
       vsync: this,
     );
 
-    _pulseController = AnimationController(
-      duration: const Duration(milliseconds: 1000),
-      vsync: this,
-    );
-
     _shimmerController = AnimationController(
       duration: const Duration(milliseconds: 2000),
       vsync: this,
@@ -168,14 +161,6 @@ class _UniversalQuestionFlashcardState extends State<UniversalQuestionFlashcard>
       end: 1.0,
     ).animate(CurvedAnimation(
       parent: _flipController,
-      curve: Curves.easeInOut,
-    ));
-
-    _pulseAnimation = Tween<double>(
-      begin: 1.0,
-      end: 1.05,
-    ).animate(CurvedAnimation(
-      parent: _pulseController,
       curve: Curves.easeInOut,
     ));
 
@@ -191,14 +176,12 @@ class _UniversalQuestionFlashcardState extends State<UniversalQuestionFlashcard>
       _flipController.value = 1.0;
     }
 
-    _pulseController.repeat(reverse: true);
     _shimmerController.repeat();
   }
 
   @override
   void dispose() {
     _flipController.dispose();
-    _pulseController.dispose();
     _shimmerController.dispose();
     _essayController.dispose();
     _codeController.dispose();
@@ -212,15 +195,7 @@ class _UniversalQuestionFlashcardState extends State<UniversalQuestionFlashcard>
   Widget build(BuildContext context) {
     return Container(
       margin: const EdgeInsets.all(16.0),
-      child: AnimatedBuilder(
-        animation: _pulseAnimation,
-        builder: (context, child) {
-          return Transform.scale(
-            scale: _pulseAnimation.value,
-            child: _buildFlashcard(),
-          );
-        },
-      ),
+      child: _buildFlashcard(),
     );
   }
 
@@ -246,7 +221,7 @@ class _UniversalQuestionFlashcardState extends State<UniversalQuestionFlashcard>
 
   Widget _buildFront() {
     return Container(
-      height: 500,
+      height: double.infinity,
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(20),
         gradient: _getModeGradient(),
@@ -266,7 +241,6 @@ class _UniversalQuestionFlashcardState extends State<UniversalQuestionFlashcard>
             _buildQuestionContent(),
             _buildProgressIndicator(),
             if (widget.timeRemaining != null) _buildTimer(),
-            _buildModeIndicator(),
             // Recycling badge (if applicable)
             if (widget.timesReused != null && widget.timesReused! > 0 ||
                 widget.isVariation == true)
@@ -288,7 +262,7 @@ class _UniversalQuestionFlashcardState extends State<UniversalQuestionFlashcard>
       alignment: Alignment.center,
       transform: Matrix4.identity()..rotateY(3.14159),
       child: Container(
-        height: 500,
+        height: double.infinity,
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(20),
           gradient: _getModeGradient(isBack: true),
@@ -1268,67 +1242,6 @@ class _UniversalQuestionFlashcardState extends State<UniversalQuestionFlashcard>
         ),
       ),
     );
-  }
-
-  Widget _buildModeIndicator() {
-    return Positioned(
-      top: 16,
-      left: 16,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-        decoration: BoxDecoration(
-          color: _getModeColor().withValues(alpha: 0.8),
-          borderRadius: BorderRadius.circular(20),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              _getModeIcon(),
-              color: Colors.white,
-              size: 16,
-            ),
-            const SizedBox(width: 4),
-            Text(
-              widget.mode.toUpperCase(),
-              style: const TextStyle(
-                color: Colors.white,
-                fontWeight: FontWeight.bold,
-                fontSize: 12,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Color _getModeColor() {
-    switch (widget.mode) {
-      case 'battle':
-        return Colors.red;
-      case 'exam':
-        return Colors.orange;
-      case 'practice':
-        return Colors.blue;
-      case 'study':
-      default:
-        return Colors.green;
-    }
-  }
-
-  IconData _getModeIcon() {
-    switch (widget.mode) {
-      case 'battle':
-        return Icons.sports_esports;
-      case 'exam':
-        return Icons.quiz;
-      case 'practice':
-        return Icons.school;
-      case 'study':
-      default:
-        return Icons.book;
-    }
   }
 
   Color _getTimerColor() {

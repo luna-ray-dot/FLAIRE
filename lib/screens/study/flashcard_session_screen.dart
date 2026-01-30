@@ -304,98 +304,89 @@ class _FlashcardSessionScreenState extends State<FlashcardSessionScreen> {
                 return _buildNoCardsState();
               }
 
-              return _buildResponsiveContainer(
-                GlassCard(
-                  child: Padding(
-                    padding: const EdgeInsets.all(AppTheme.spacingS),
-                    child: UniversalFlashcardDeck(
-                      controller: _deckController,
-                      questions: studyProvider.currentFlashcards
-                          .map(
-                            (flashcard) => {
-                              'id': flashcard.id,
-                              // CONCEPT-TEST FORMAT: conceptNotes shown on front, question on back
-                              'question': flashcard.displayQuestion,
-                              'conceptNotes': flashcard.conceptNotes ??
-                                  flashcard.displayFront,
-                              'concept':
-                                  flashcard.concept ?? flashcard.displayTitle,
-                              'example': flashcard.example,
-                              // Multiple choice options
-                              'options': flashcard.displayOptions,
-                              'correctAnswerIndex':
-                                  flashcard.correctAnswerIndex ?? 0,
-                              'correctAnswer': flashcard.correctAnswerText,
-                              'explanation': flashcard.explanation,
-                              'hint': (flashcard.hints.isNotEmpty
-                                  ? flashcard.hints.first
-                                  : null),
-                              'difficulty': flashcard.difficulty,
-                              // Card type
-                              'type': flashcard.type,
-                              'isConceptTest': flashcard.isConceptTest,
-                              // DIAGRAM FIELDS - Imagen 3 generated images
-                              'diagramData': flashcard.diagramData,
-                              'diagramMimeType': flashcard.diagramMimeType,
-                              'diagramPrompt': flashcard.diagramPrompt,
-                              // Recycling metadata (if available)
-                              'timesReused': 0, // Would come from Firestore
-                              'isVariation': false, // Would come from Firestore
-                              'variationNumber': 1, // Would come from Firestore
-                            },
-                          )
-                          .toList(),
-                      sessionId: widget.sessionId,
-                      subject: widget.subject,
-                      topic: widget.topic,
-                      timePerQuestion: null, // No time limit for study sessions
-                      onAnswerSubmitted: (answer, questionIndex) {
-                        final flashcard =
-                            studyProvider.currentFlashcards[questionIndex];
-                        _submitRating(
-                          _mapRatingAnswer(answer),
-                          flashcardId: flashcard.id,
-                        );
-                        // ignore: unawaited_futures
-                        _analytics.logEvent(
-                          eventName: AnalyticsEvents.studyAnswerSubmitted,
-                          parameters: {
-                            'session_id': widget.sessionId,
-                            'question_index': questionIndex + 1,
-                          },
-                        );
+              // Fullscreen flashcard - no container, no padding, no GlassCard
+              return UniversalFlashcardDeck(
+                controller: _deckController,
+                questions: studyProvider.currentFlashcards
+                    .map(
+                      (flashcard) => {
+                        'id': flashcard.id,
+                        // CONCEPT-TEST FORMAT: conceptNotes shown on front, question on back
+                        'question': flashcard.displayQuestion,
+                        'conceptNotes':
+                            flashcard.conceptNotes ?? flashcard.displayFront,
+                        'concept': flashcard.concept ?? flashcard.displayTitle,
+                        'example': flashcard.example,
+                        // Multiple choice options
+                        'options': flashcard.displayOptions,
+                        'correctAnswerIndex': flashcard.correctAnswerIndex ?? 0,
+                        'correctAnswer': flashcard.correctAnswerText,
+                        'explanation': flashcard.explanation,
+                        'hint': (flashcard.hints.isNotEmpty
+                            ? flashcard.hints.first
+                            : null),
+                        'difficulty': flashcard.difficulty,
+                        // Card type
+                        'type': flashcard.type,
+                        'isConceptTest': flashcard.isConceptTest,
+                        // DIAGRAM FIELDS - Imagen 3 generated images
+                        'diagramData': flashcard.diagramData,
+                        'diagramMimeType': flashcard.diagramMimeType,
+                        'diagramPrompt': flashcard.diagramPrompt,
+                        // Recycling metadata (if available)
+                        'timesReused': 0, // Would come from Firestore
+                        'isVariation': false, // Would come from Firestore
+                        'variationNumber': 1, // Would come from Firestore
                       },
-                      onDeckCompleted: () async {
-                        // ignore: unawaited_futures
-                        _analytics.logEvent(
-                          eventName: AnalyticsEvents.studyDeckCompleted,
-                          parameters: {
-                            'session_id': widget.sessionId,
-                            'total_cards':
-                                studyProvider.currentFlashcards.length,
-                          },
-                        );
-                        await _completeSession();
-                      },
-                      showExplanations: true, // Show explanations in study mode
-                      allowFlip: true, // Allow flipping in study mode
-                      mode: 'study',
-                      autoAdvance: true, // Auto-advance in study mode
-                      onQuestionChanged: (i) {
-                        if (mounted) setState(() => _currentIndex = i);
-                        // ignore: unawaited_futures
-                        _analytics.logEvent(
-                          eventName: AnalyticsEvents.flashcardQuestionChanged,
-                          parameters: {
-                            'context': 'study',
-                            'session_id': widget.sessionId,
-                            'question_index': i,
-                          },
-                        );
-                      },
-                    ),
-                  ),
-                ),
+                    )
+                    .toList(),
+                sessionId: widget.sessionId,
+                subject: widget.subject,
+                topic: widget.topic,
+                timePerQuestion: null, // No time limit for study sessions
+                onAnswerSubmitted: (answer, questionIndex) {
+                  final flashcard =
+                      studyProvider.currentFlashcards[questionIndex];
+                  _submitRating(
+                    _mapRatingAnswer(answer),
+                    flashcardId: flashcard.id,
+                  );
+                  // ignore: unawaited_futures
+                  _analytics.logEvent(
+                    eventName: AnalyticsEvents.studyAnswerSubmitted,
+                    parameters: {
+                      'session_id': widget.sessionId,
+                      'question_index': questionIndex + 1,
+                    },
+                  );
+                },
+                onDeckCompleted: () async {
+                  // ignore: unawaited_futures
+                  _analytics.logEvent(
+                    eventName: AnalyticsEvents.studyDeckCompleted,
+                    parameters: {
+                      'session_id': widget.sessionId,
+                      'total_cards': studyProvider.currentFlashcards.length,
+                    },
+                  );
+                  await _completeSession();
+                },
+                showExplanations: true, // Show explanations in study mode
+                allowFlip: true, // Allow flipping in study mode
+                mode: 'study',
+                autoAdvance: true, // Auto-advance in study mode
+                onQuestionChanged: (i) {
+                  if (mounted) setState(() => _currentIndex = i);
+                  // ignore: unawaited_futures
+                  _analytics.logEvent(
+                    eventName: AnalyticsEvents.flashcardQuestionChanged,
+                    parameters: {
+                      'context': 'study',
+                      'session_id': widget.sessionId,
+                      'question_index': i,
+                    },
+                  );
+                },
               );
             },
           ),
