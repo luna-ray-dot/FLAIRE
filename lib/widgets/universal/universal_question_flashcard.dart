@@ -147,7 +147,7 @@ class _UniversalQuestionFlashcardState extends State<UniversalQuestionFlashcard>
     super.initState();
 
     _flipController = AnimationController(
-      duration: const Duration(milliseconds: 600),
+      duration: const Duration(milliseconds: 800), // Smoother, slightly longer
       vsync: this,
     );
 
@@ -161,7 +161,7 @@ class _UniversalQuestionFlashcardState extends State<UniversalQuestionFlashcard>
       end: 1.0,
     ).animate(CurvedAnimation(
       parent: _flipController,
-      curve: Curves.easeInOut,
+      curve: Curves.easeInOutCubic, // Smoother cubic curve like NotebookLM
     ));
 
     _shimmerAnimation = Tween<double>(
@@ -207,12 +207,19 @@ class _UniversalQuestionFlashcardState extends State<UniversalQuestionFlashcard>
         animation: _flipAnimation,
         builder: (context, child) {
           final isShowingFront = _flipAnimation.value < 0.5;
+          final opacity = isShowingFront
+              ? (1.0 - _flipAnimation.value * 2).clamp(0.0, 1.0)
+              : ((_flipAnimation.value - 0.5) * 2).clamp(0.0, 1.0);
+
           return Transform(
             alignment: Alignment.center,
             transform: Matrix4.identity()
-              ..setEntry(3, 2, 0.001)
+              ..setEntry(3, 2, 0.001) // Perspective
               ..rotateY(_flipAnimation.value * 3.14159),
-            child: isShowingFront ? _buildFront() : _buildBack(),
+            child: Opacity(
+              opacity: opacity,
+              child: isShowingFront ? _buildFront() : _buildBack(),
+            ),
           );
         },
       ),
@@ -449,31 +456,6 @@ class _UniversalQuestionFlashcardState extends State<UniversalQuestionFlashcard>
           ),
 
           const SizedBox(height: 16),
-
-          // Instructions - only show on first flashcard
-          if (widget.questionNumber == 1)
-            Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: Colors.white.withValues(alpha: 0.1),
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: const Row(
-                children: [
-                  Icon(Icons.info_outline, color: Colors.white70, size: 20),
-                  SizedBox(width: 12),
-                  Expanded(
-                    child: Text(
-                      'Read and understand the concept, then flip to test your knowledge.',
-                      style: TextStyle(
-                          fontSize: 18,
-                          color: Colors.white70), // Increased from 13
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          if (widget.questionNumber == 1) const SizedBox(height: 12),
 
           // Flip to Test button
           if (widget.allowFlip)
@@ -850,6 +832,7 @@ class _UniversalQuestionFlashcardState extends State<UniversalQuestionFlashcard>
     return Padding(
       padding: const EdgeInsets.all(24.0),
       child: Column(
+        mainAxisSize: MainAxisSize.max, // Ensure column takes full height
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           // Header - TESTING PHASE indicator
