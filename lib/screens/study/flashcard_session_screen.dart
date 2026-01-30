@@ -676,7 +676,7 @@ class _FlashcardSessionScreenState extends State<FlashcardSessionScreen> {
                           _interleavedPracticeEnabled = value;
                         });
                       },
-                      activeColor: Colors.green,
+                      activeThumbColor: Colors.green,
                     ),
                   );
                 },
