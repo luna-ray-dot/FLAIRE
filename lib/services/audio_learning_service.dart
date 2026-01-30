@@ -76,10 +76,16 @@ class AudioLearningService extends ChangeNotifier {
 
       // Set up progress handler for word highlighting
       if (onWordBoundary != null) {
-        _flutterTts
-            .setProgressHandler((String word, int start, int end, String text) {
-          onWordBoundary(word, start, end);
-        });
+        try {
+          _flutterTts.setProgressHandler(
+              (String word, int start, int end, String text) {
+            onWordBoundary(word, start, end);
+          });
+        } catch (e) {
+          Logger.warning('Progress handler not supported: $e');
+          // Fallback: simulate word-by-word highlighting
+          _simulateWordHighlighting(text, rate, onWordBoundary);
+        }
       }
 
       // Set up completion handler
@@ -96,6 +102,44 @@ class AudioLearningService extends ChangeNotifier {
       Logger.error('Error speaking text: $e');
       _isPlaying = false;
       notifyListeners();
+    }
+  }
+
+  /// Simulate word-by-word highlighting when progress handler is not available
+  void _simulateWordHighlighting(
+    String text,
+    double rate,
+    Function(String word, int start, int end) onWordBoundary,
+  ) {
+    final words = text.split(RegExp(r'(\s+)'));
+    int currentPosition = 0;
+
+    // Calculate delay between words based on speech rate
+    // Average speaking speed is ~150 words per minute at normal rate (1.0)
+    // rate = 0.5 means slower, so multiply by 2
+    final baseDelayMs = (60000 / 150) / rate; // milliseconds per word
+
+    for (int i = 0; i < words.length; i++) {
+      final word = words[i];
+      if (word.trim().isEmpty) {
+        currentPosition += word.length;
+        continue;
+      }
+
+      final start = currentPosition;
+      final end = start + word.length;
+
+      // Schedule highlight update
+      Future.delayed(
+        Duration(milliseconds: (i * baseDelayMs).round()),
+        () {
+          if (_isPlaying) {
+            onWordBoundary(word, start, end);
+          }
+        },
+      );
+
+      currentPosition += word.length;
     }
   }
 

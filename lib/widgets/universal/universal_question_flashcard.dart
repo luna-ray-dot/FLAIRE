@@ -134,9 +134,11 @@ class UniversalQuestionFlashcard extends StatefulWidget {
 class _UniversalQuestionFlashcardState extends State<UniversalQuestionFlashcard>
     with TickerProviderStateMixin {
   late AnimationController _flipController;
-  late AnimationController _shimmerController;
   late Animation<double> _flipAnimation;
-  late Animation<double> _shimmerAnimation;
+
+  // Scroll controller for auto-scrolling during TTS
+  final ScrollController _scrollController = ScrollController();
+  final GlobalKey _highlightedTextKey = GlobalKey();
 
   // Controllers for new question types
   final TextEditingController _essayController = TextEditingController();
@@ -160,11 +162,6 @@ class _UniversalQuestionFlashcardState extends State<UniversalQuestionFlashcard>
       vsync: this,
     );
 
-    _shimmerController = AnimationController(
-      duration: const Duration(milliseconds: 2000),
-      vsync: this,
-    );
-
     _flipAnimation = Tween<double>(
       begin: 0.0,
       end: 1.0,
@@ -173,25 +170,40 @@ class _UniversalQuestionFlashcardState extends State<UniversalQuestionFlashcard>
       curve: Curves.easeInOutCubic, // Smoother cubic curve like NotebookLM
     ));
 
-    _shimmerAnimation = Tween<double>(
-      begin: -1.0,
-      end: 2.0,
-    ).animate(CurvedAnimation(
-      parent: _shimmerController,
-      curve: Curves.easeInOut,
-    ));
-
     if (widget.isFlipped) {
       _flipController.value = 1.0;
     }
+  }
 
-    _shimmerController.repeat();
+  @override
+  void didUpdateWidget(UniversalQuestionFlashcard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+
+    // Auto-scroll when highlight position changes
+    if (widget.highlightStart != oldWidget.highlightStart &&
+        widget.highlightStart >= 0) {
+      _autoScrollToHighlight();
+    }
+  }
+
+  // Auto-scroll to keep highlighted text visible
+  void _autoScrollToHighlight() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (_scrollController.hasClients && widget.highlightStart >= 0) {
+        // Smooth scroll animation
+        _scrollController.animateTo(
+          _scrollController.position.pixels + 50, // Scroll a bit
+          duration: const Duration(milliseconds: 300),
+          curve: Curves.easeOut,
+        );
+      }
+    });
   }
 
   @override
   void dispose() {
     _flipController.dispose();
-    _shimmerController.dispose();
+    _scrollController.dispose();
     _essayController.dispose();
     _codeController.dispose();
     _mathAnswerController.dispose();
@@ -253,7 +265,6 @@ class _UniversalQuestionFlashcardState extends State<UniversalQuestionFlashcard>
         borderRadius: BorderRadius.circular(20),
         child: Stack(
           children: [
-            _buildShimmerEffect(),
             _buildQuestionContent(),
             _buildProgressIndicator(),
             if (widget.timeRemaining != null) _buildTimer(),
@@ -312,29 +323,6 @@ class _UniversalQuestionFlashcardState extends State<UniversalQuestionFlashcard>
               const Color(0xFF0d0d0d), // Almost black
               const Color(0xFF1f1f1f), // Dark charcoal
             ],
-    );
-  }
-
-  Widget _buildShimmerEffect() {
-    return AnimatedBuilder(
-      animation: _shimmerAnimation,
-      builder: (context, child) {
-        return Positioned.fill(
-          child: Container(
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment(_shimmerAnimation.value - 1, 0),
-                end: Alignment(_shimmerAnimation.value, 0),
-                colors: [
-                  Colors.transparent,
-                  Colors.white.withValues(alpha: 0.1),
-                  Colors.transparent,
-                ],
-              ),
-            ),
-          ),
-        );
-      },
     );
   }
 
@@ -398,6 +386,7 @@ class _UniversalQuestionFlashcardState extends State<UniversalQuestionFlashcard>
           // Study Material (conceptNotes)
           Expanded(
             child: SingleChildScrollView(
+              controller: _scrollController,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -767,8 +756,7 @@ class _UniversalQuestionFlashcardState extends State<UniversalQuestionFlashcard>
     // No highlighting if not speaking or no range
     if (widget.currentTtsText.isEmpty ||
         widget.highlightStart < 0 ||
-        widget.highlightEnd < 0 ||
-        !widget.currentTtsText.contains(text.trim())) {
+        widget.highlightEnd < 0) {
       return Text(text, style: baseStyle);
     }
 
@@ -784,8 +772,8 @@ class _UniversalQuestionFlashcardState extends State<UniversalQuestionFlashcard>
     final textEndInTts = textStartInTts + textInTts.length;
 
     // Check if highlight overlaps with this text
-    if (widget.highlightEnd < textStartInTts ||
-        widget.highlightStart > textEndInTts) {
+    if (widget.highlightEnd <= textStartInTts ||
+        widget.highlightStart >= textEndInTts) {
       return Text(text, style: baseStyle);
     }
 
@@ -806,18 +794,25 @@ class _UniversalQuestionFlashcardState extends State<UniversalQuestionFlashcard>
       ));
     }
 
-    // Highlighted portion with gradient effect
+    // Highlighted portion with STRONG visual emphasis
     if (relativeEnd > relativeStart) {
       spans.add(TextSpan(
         text: text.substring(relativeStart, relativeEnd),
         style: baseStyle.copyWith(
-          backgroundColor: Colors.amber.withValues(alpha: 0.4),
-          fontWeight: FontWeight.w700,
+          backgroundColor:
+              Colors.amber.withValues(alpha: 0.6), // Increased opacity
+          color: Colors.black, // High contrast text
+          fontWeight: FontWeight.w900, // Extra bold
           shadows: [
             Shadow(
-              color: Colors.amber.withValues(alpha: 0.8),
-              blurRadius: 8,
+              color: Colors.amber.withValues(alpha: 0.9),
+              blurRadius: 12, // Stronger glow
               offset: const Offset(0, 0),
+            ),
+            Shadow(
+              color: Colors.orange.withValues(alpha: 0.7),
+              blurRadius: 8,
+              offset: const Offset(0, 2),
             ),
           ],
         ),
@@ -833,6 +828,7 @@ class _UniversalQuestionFlashcardState extends State<UniversalQuestionFlashcard>
     }
 
     return RichText(
+      key: _highlightedTextKey, // Add key for tracking
       text: TextSpan(children: spans),
     );
   }
@@ -1012,6 +1008,7 @@ class _UniversalQuestionFlashcardState extends State<UniversalQuestionFlashcard>
           // Multiple choice options
           Expanded(
             child: SingleChildScrollView(
+              controller: _scrollController,
               child: Column(
                 children: [
                   for (int i = 0; i < widget.options.length; i++)
