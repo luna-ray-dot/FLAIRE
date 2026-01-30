@@ -1032,45 +1032,6 @@ class _FlashcardSessionScreenState extends State<FlashcardSessionScreen> {
     );
   }
 
-  Future<void> _showAIMnemonic() async {
-    if (!_aiEnabled) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('AI is not configured for this build')),
-      );
-      return;
-    }
-    final provider = context.read<StudyProvider>();
-    if (provider.currentFlashcards.isEmpty) return;
-    final idx = (_currentIndex - 1).clamp(
-      0,
-      provider.currentFlashcards.length - 1,
-    );
-    final card = provider.currentFlashcards[idx];
-    final result = await _aiRouter.chat({
-      'task': 'creative',
-      'messages': [
-        {
-          'role': 'system',
-          'content': 'Create a short, memorable mnemonic for the concept.',
-        },
-        {
-          'role': 'user',
-          'content':
-              'Make a mnemonic for: ${card.question}. Correct answer: ${card.answer}',
-        },
-      ],
-    });
-    final content = result.isSuccess
-        ? (result.data!['choices']?[0]?['message']?['content'] ?? 'No response')
-        : (result.errorMessage ?? 'AI error');
-    _showGlassBottomSheet('AI Mnemonic', content.toString());
-    // ignore: unawaited_futures
-    _analytics.logEvent(
-      eventName: AnalyticsEvents.aiMnemonicRequested,
-      parameters: {'session_id': widget.sessionId, 'index': _currentIndex},
-    );
-  }
-
   /// 🎯 Phase 2B: Multi-Modal Visual Aid
   /// Shows visual representation of current flashcard concept
   Future<void> _showVisualAid() async {
