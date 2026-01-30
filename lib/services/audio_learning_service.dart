@@ -306,41 +306,55 @@ class AudioLearningService extends ChangeNotifier {
     Logger.info(
         'Starting word simulation for ${text.length} chars at rate $rate from index $startFromIndex');
 
-    final words = text.split(RegExp(r'(\s+)'));
-    int currentPosition = 0;
+    // Split by whitespace but preserve word boundaries properly
+    final RegExp wordPattern = RegExp(r'\S+');
+    final matches = wordPattern.allMatches(text);
+    final words = <String>[];
+    final starts = <int>[];
+    final ends = <int>[];
+
+    for (final match in matches) {
+      words.add(match.group(0)!);
+      starts.add(match.start);
+      ends.add(match.end);
+    }
 
     // Calculate delay between words based on speech rate
-    // Average speaking speed is ~150 words per minute at normal rate (1.0)
-    // rate = 0.5 means slower, so multiply by 2
-    final baseDelayMs = (60000 / 150) / rate; // milliseconds per word
+    // Adjusted formula for better sync with actual TTS
+    // Average: 150 words/min at rate 1.0, but account for word length
+    final baseWordsPerMinute = 150 * rate;
+    final baseDelayMs = (60000 / baseWordsPerMinute); // milliseconds per word
 
-    Logger.info('Base delay: ${baseDelayMs}ms per word');
+    Logger.info('Base delay: ${baseDelayMs.toStringAsFixed(0)}ms per word');
+
     int wordCount = 0;
-
     for (int i = 0; i < words.length; i++) {
-      final word = words[i];
-      if (word.trim().isEmpty) {
-        currentPosition += word.length;
-        continue;
-      }
-
       // Skip words before startFromIndex
-      if (wordCount < startFromIndex) {
-        wordCount++;
-        currentPosition += word.length;
+      if (i < startFromIndex) {
         continue;
       }
 
-      final start = currentPosition;
-      final end = start + word.length;
+      final word = words[i];
+      final start = starts[i];
+      final end = ends[i];
 
-      // Schedule highlight update (adjusted for skipped words)
-      final adjustedWordCount = wordCount - startFromIndex;
+      // Calculate cumulative delay from start
+      double cumulativeDelay = 0;
+      for (int j = startFromIndex; j <= i; j++) {
+        if (j < i) {
+          final prevWord = words[j];
+          // Adjust delay based on word length (longer words take longer to say)
+          final prevMultiplier = 1.0 + (prevWord.length * 0.05);
+          cumulativeDelay += baseDelayMs * prevMultiplier;
+        }
+      }
+
+      // Schedule highlight update
       Future.delayed(
-        Duration(milliseconds: (adjustedWordCount * baseDelayMs).round()),
+        Duration(milliseconds: cumulativeDelay.round()),
         () {
           if (_isPlaying && !_isPaused) {
-            _currentWordIndex = wordCount;
+            _currentWordIndex = i;
             Logger.info('Highlighting: "$word" at $start-$end');
             onWordBoundary(word, start, end);
           }
@@ -348,11 +362,9 @@ class AudioLearningService extends ChangeNotifier {
       );
 
       wordCount++;
-      currentPosition += word.length;
     }
 
-    Logger.info(
-        'Scheduled ${wordCount - startFromIndex} words for highlighting');
+    Logger.info('Scheduled $wordCount words for highlighting');
   }
 
   /// Stop speech

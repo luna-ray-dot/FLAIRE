@@ -97,6 +97,7 @@ class _FlashcardSessionScreenState extends State<FlashcardSessionScreen> {
   String _currentTtsText = '';
   DateTime? _lastTapTime;
   int _tapCount = 0;
+  double _ttsSpeed = 0.5; // TTS speed control
 
   // 🎯 Active Recall State (kept fields that are actively used)
   int _currentHintLevel = 0; // 0 = no hint shown, 1-3 = hint levels
@@ -261,6 +262,51 @@ class _FlashcardSessionScreenState extends State<FlashcardSessionScreen> {
                 ],
               ),
             ),
+          // TTS Speed toggle button
+          IconButton(
+            tooltip: 'TTS Speed: ${_ttsSpeed}x',
+            icon: Stack(
+              alignment: Alignment.center,
+              children: [
+                const Icon(Icons.speed, color: Colors.white, size: 24),
+                Positioned(
+                  bottom: -2,
+                  child: Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                    decoration: BoxDecoration(
+                      color: Colors.black87,
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Text(
+                      '${_ttsSpeed}x',
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 9,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            onPressed: () {
+              setState(() {
+                // Cycle through speeds: 0.5 → 0.75 → 1.0 → 1.25 → 1.5 → 0.5
+                if (_ttsSpeed == 0.5) {
+                  _ttsSpeed = 0.75;
+                } else if (_ttsSpeed == 0.75) {
+                  _ttsSpeed = 1.0;
+                } else if (_ttsSpeed == 1.0) {
+                  _ttsSpeed = 1.25;
+                } else if (_ttsSpeed == 1.25) {
+                  _ttsSpeed = 1.5;
+                } else {
+                  _ttsSpeed = 0.5;
+                }
+              });
+            },
+          ),
           // Quick TTS control - Read current content aloud with pause/resume/restart
           IconButton(
             tooltip: _audio.isPlaying
@@ -363,10 +409,12 @@ class _FlashcardSessionScreenState extends State<FlashcardSessionScreen> {
                   _highlightEnd = -1;
                 });
 
-                print('📢 TTS START: ${textToSpeak.length} chars');
+                print(
+                    '📢 TTS START: ${textToSpeak.length} chars at ${_ttsSpeed}x speed');
 
                 await _audio.speakText(
                   text: textToSpeak,
+                  rate: _ttsSpeed,
                   onWordBoundary: (word, start, end) {
                     print('🎯 HIGHLIGHT: "$word" at $start-$end');
                     setState(() {

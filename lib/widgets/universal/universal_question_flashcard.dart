@@ -191,15 +191,39 @@ class _UniversalQuestionFlashcardState extends State<UniversalQuestionFlashcard>
     }
   }
 
-  // Auto-scroll to keep highlighted text visible
+  // Auto-scroll to keep highlighted text visible - SMART VERSION
   void _autoScrollToHighlight() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (_scrollController.hasClients && widget.highlightStart >= 0) {
-        // Smooth scroll animation
+      if (!_scrollController.hasClients || widget.highlightStart < 0) return;
+
+      // Estimate scroll position based on text position
+      // This is a rough estimate - would need TextPainter for exact positioning
+      final totalTextLength = widget.currentTtsText.length;
+      if (totalTextLength == 0) return;
+
+      final highlightProgress = widget.highlightStart / totalTextLength;
+      final maxScroll = _scrollController.position.maxScrollExtent;
+      final targetPosition = maxScroll * highlightProgress;
+
+      // Get current position
+      final currentPosition = _scrollController.position.pixels;
+      final viewportHeight = _scrollController.position.viewportDimension;
+
+      // Only scroll if highlighted text is outside comfortable viewing area
+      // Keep text in middle 60% of viewport for better UX
+      final viewportTop = currentPosition + (viewportHeight * 0.2);
+      final viewportBottom = currentPosition + (viewportHeight * 0.8);
+
+      if (targetPosition < viewportTop || targetPosition > viewportBottom) {
+        // Scroll to center the highlighted text
+        final centeredPosition =
+            (targetPosition - viewportHeight / 2).clamp(0.0, maxScroll);
+
         _scrollController.animateTo(
-          _scrollController.position.pixels + 50, // Scroll a bit
-          duration: const Duration(milliseconds: 300),
-          curve: Curves.easeOut,
+          centeredPosition,
+          duration:
+              const Duration(milliseconds: 400), // Smooth but not too slow
+          curve: Curves.easeInOut,
         );
       }
     });
@@ -825,25 +849,19 @@ class _UniversalQuestionFlashcardState extends State<UniversalQuestionFlashcard>
       ));
     }
 
-    // Highlighted portion with STRONG visual emphasis
+    // Highlighted portion with SOFT, pleasant visual emphasis
     if (relativeEnd > relativeStart) {
       spans.add(TextSpan(
         text: text.substring(relativeStart, relativeEnd),
         style: baseStyle.copyWith(
-          backgroundColor:
-              Colors.amber.withValues(alpha: 0.6), // Increased opacity
-          color: Colors.black, // High contrast text
-          fontWeight: FontWeight.w900, // Extra bold
+          backgroundColor: Colors.blue.withValues(alpha: 0.2), // Soft blue
+          color: Colors.white, // White text for readability
+          fontWeight: FontWeight.w600, // Semi-bold, not too heavy
           shadows: [
             Shadow(
-              color: Colors.amber.withValues(alpha: 0.9),
-              blurRadius: 12, // Stronger glow
+              color: Colors.blue.withValues(alpha: 0.4),
+              blurRadius: 6, // Subtle glow
               offset: const Offset(0, 0),
-            ),
-            Shadow(
-              color: Colors.orange.withValues(alpha: 0.7),
-              blurRadius: 8,
-              offset: const Offset(0, 2),
             ),
           ],
         ),
