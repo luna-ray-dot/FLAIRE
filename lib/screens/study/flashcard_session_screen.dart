@@ -1,4 +1,5 @@
 // ignore_for_file: duplicate_import
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:firebase_auth/firebase_auth.dart' as firebase_auth;
@@ -265,13 +266,66 @@ class _FlashcardSessionScreenState extends State<FlashcardSessionScreen> {
                 provider.currentFlashcards.length - 1,
               );
               final card = provider.currentFlashcards[idx];
-              await _audio.speakText(text: card.question);
+
+              // Get flip state from deck controller
+              final isFlipped = _deckController.isCardFlipped(idx);
+
+              // Build content based on card side
+              StringBuffer contentBuffer = StringBuffer();
+
+              if (isFlipped) {
+                // Back side - Question and options
+                contentBuffer.write('Question: ');
+                contentBuffer.write(card.displayQuestion);
+                contentBuffer.write('. ');
+
+                if (card.displayOptions.isNotEmpty) {
+                  contentBuffer.write('Options: ');
+                  for (int i = 0; i < card.displayOptions.length; i++) {
+                    final letter = String.fromCharCode(65 + i);
+                    contentBuffer.write('$letter. ${card.displayOptions[i]}. ');
+                  }
+                }
+
+                if (card.explanation.isNotEmpty) {
+                  contentBuffer.write('Explanation: ');
+                  contentBuffer.write(card.explanation);
+                }
+              } else {
+                // Front side - Concept and notes
+                if (card.concept != null && card.concept!.isNotEmpty) {
+                  contentBuffer.write('Concept: ');
+                  contentBuffer.write(card.concept);
+                  contentBuffer.write('. ');
+                }
+
+                if (card.conceptNotes != null &&
+                    card.conceptNotes!.isNotEmpty) {
+                  contentBuffer.write(card.conceptNotes);
+                  contentBuffer.write('. ');
+                } else if (card.displayFront.isNotEmpty) {
+                  contentBuffer.write(card.displayFront);
+                  contentBuffer.write('. ');
+                }
+
+                if (card.example != null && card.example!.isNotEmpty) {
+                  contentBuffer.write('Example: ');
+                  contentBuffer.write(card.example);
+                }
+              }
+
+              final textToSpeak = contentBuffer.toString();
+              if (textToSpeak.isNotEmpty) {
+                await _audio.speakText(text: textToSpeak);
+              }
+
               // ignore: unawaited_futures
               _analytics.logEvent(
                 eventName: AnalyticsEvents.ttsQuestionSpoken,
                 parameters: {
                   'session_id': widget.sessionId,
                   'index': _currentIndex,
+                  'side': isFlipped ? 'back' : 'front',
                 },
               );
             },
@@ -400,54 +454,110 @@ class _FlashcardSessionScreenState extends State<FlashcardSessionScreen> {
               child: Center(
                 child: TweenAnimationBuilder<double>(
                   tween: Tween(begin: 0.0, end: 1.0),
-                  duration: const Duration(milliseconds: 500),
+                  duration: const Duration(milliseconds: 800),
+                  curve: Curves.elasticOut,
                   builder: (context, value, child) {
                     return Transform.scale(
-                      scale: 0.5 + (value * 0.5),
+                      scale: 0.3 + (value * 0.7),
                       child: Opacity(
                         opacity: value,
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 24,
-                            vertical: 12,
-                          ),
-                          decoration: BoxDecoration(
-                            gradient: LinearGradient(
-                              colors: [
-                                AppTheme.successColor,
-                                AppTheme.successColor.withValues(alpha: 0.8),
-                              ],
+                        child: Stack(
+                          alignment: Alignment.center,
+                          children: [
+                            // Outer glow effect
+                            Container(
+                              width: 150 * value,
+                              height: 150 * value,
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                gradient: RadialGradient(
+                                  colors: [
+                                    AppTheme.successColor
+                                        .withValues(alpha: 0.3 * value),
+                                    Colors.transparent,
+                                  ],
+                                ),
+                              ),
                             ),
-                            borderRadius: BorderRadius.circular(50),
-                            boxShadow: [
-                              BoxShadow(
-                                color: AppTheme.successColor.withValues(
-                                  alpha: 0.3,
+                            // Main XP badge
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 32,
+                                vertical: 16,
+                              ),
+                              decoration: BoxDecoration(
+                                gradient: LinearGradient(
+                                  colors: [
+                                    Colors.amber.shade600,
+                                    Colors.orange.shade600,
+                                  ],
+                                  begin: Alignment.topLeft,
+                                  end: Alignment.bottomRight,
                                 ),
-                                blurRadius: 20,
-                                spreadRadius: 5,
+                                borderRadius: BorderRadius.circular(50),
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: Colors.amber.withValues(alpha: 0.5),
+                                    blurRadius: 30,
+                                    spreadRadius: 10,
+                                  ),
+                                ],
                               ),
-                            ],
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              const Icon(
-                                Icons.stars,
-                                color: Colors.white,
-                                size: 28,
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Transform.rotate(
+                                    angle: value * 6.28, // Full rotation
+                                    child: const Icon(
+                                      Icons.stars,
+                                      color: Colors.white,
+                                      size: 32,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 12),
+                                  Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Text(
+                                        '+$_xpGained XP',
+                                        style: const TextStyle(
+                                          color: Colors.white,
+                                          fontSize: 28,
+                                          fontWeight: FontWeight.bold,
+                                        ),
+                                      ),
+                                      Text(
+                                        'Excellent!',
+                                        style: TextStyle(
+                                          color: Colors.white
+                                              .withValues(alpha: 0.9),
+                                          fontSize: 14,
+                                          fontWeight: FontWeight.w500,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ],
                               ),
-                              const SizedBox(width: 12),
-                              Text(
-                                '+$_xpGained XP',
-                                style: ResponsiveTypography.headline2(context)
-                                    .copyWith(
-                                  color: Colors.white,
-                                  fontWeight: FontWeight.bold,
+                            ),
+                            // Particle effects
+                            ...List.generate(8, (index) {
+                              final angle = (index / 8) * 6.28;
+                              final distance = 80 * value;
+                              return Positioned(
+                                left: distance * math.cos(angle),
+                                top: distance * math.sin(angle),
+                                child: Opacity(
+                                  opacity: 1.0 - value,
+                                  child: Icon(
+                                    Icons.star,
+                                    color: Colors.amber.shade300,
+                                    size: 16,
+                                  ),
                                 ),
-                              ),
-                            ],
-                          ),
+                              );
+                            }),
+                          ],
                         ),
                       ),
                     );

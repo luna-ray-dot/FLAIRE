@@ -10,6 +10,7 @@ import '../../core/events/app_event_bus.dart';
 class UniversalFlashcardDeckController {
   bool Function(int oneBased)? _jumpToIndexImpl;
   bool Function(String id)? _jumpToIdImpl;
+  bool Function(int index)? _isCardFlippedImpl;
 
   bool get isAttached => _jumpToIndexImpl != null;
 
@@ -23,17 +24,25 @@ class UniversalFlashcardDeckController {
     return _jumpToIdImpl?.call(id) ?? false;
   }
 
+  /// Check if a card is currently flipped (0-based index).
+  bool isCardFlipped(int zeroBasedIndex) {
+    return _isCardFlippedImpl?.call(zeroBasedIndex) ?? false;
+  }
+
   void _attach({
     required bool Function(int oneBased) jumpIndex,
     required bool Function(String id) jumpId,
+    required bool Function(int index) isCardFlipped,
   }) {
     _jumpToIndexImpl = jumpIndex;
     _jumpToIdImpl = jumpId;
+    _isCardFlippedImpl = isCardFlipped;
   }
 
   void _detach() {
     _jumpToIndexImpl = null;
     _jumpToIdImpl = null;
+    _isCardFlippedImpl = null;
   }
 }
 
@@ -120,6 +129,7 @@ class _UniversalFlashcardDeckState extends State<UniversalFlashcardDeck> {
     widget.controller?._attach(
       jumpIndex: _jumpToIndex,
       jumpId: _jumpToId,
+      isCardFlipped: (index) => _questionFlipped[index] ?? false,
     );
   }
 
@@ -139,6 +149,7 @@ class _UniversalFlashcardDeckState extends State<UniversalFlashcardDeck> {
       widget.controller?._attach(
         jumpIndex: _jumpToIndex,
         jumpId: _jumpToId,
+        isCardFlipped: (index) => _questionFlipped[index] ?? false,
       );
     }
   }
