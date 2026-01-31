@@ -31,7 +31,6 @@ import '../../utils/logger.dart';
 import '../../services/haptic_feedback_service.dart';
 import '../../widgets/notifications/in_app_notification_overlay.dart';
 import '../../services/sound_service.dart';
-import '../../services/xp_service.dart'; // 🐛 FIX #4: Import XP service
 
 // 🎯 Emotion types for adaptive difficulty tracking
 enum UserEmotion {
