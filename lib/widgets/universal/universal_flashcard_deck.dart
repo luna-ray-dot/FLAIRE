@@ -461,9 +461,18 @@ class _UniversalFlashcardDeckState extends State<UniversalFlashcardDeck> {
   void _flipCard() async {
     if (!widget.allowFlip) return;
 
+    final wasFlipped = _questionFlipped[_currentQuestionIndex] ?? false;
+
     setState(() {
-      _questionFlipped[_currentQuestionIndex] =
-          !(_questionFlipped[_currentQuestionIndex] ?? false);
+      _questionFlipped[_currentQuestionIndex] = !wasFlipped;
+
+      // 🐛 FIX: Reset answered state when flipping BACK to concept (front)
+      // This allows user to read concept again and re-answer the question
+      if (wasFlipped) {
+        // Was on back (question), now flipping to front (concept)
+        _questionAnswered[_currentQuestionIndex] = false;
+        _userAnswers.remove(_currentQuestionIndex);
+      }
     });
 
     // Play appropriate flip sound and haptic feedback
@@ -622,7 +631,8 @@ class _UniversalFlashcardDeckState extends State<UniversalFlashcardDeck> {
                 _submitAnswer(answer, _currentQuestionIndex),
             isAnswered: isAnswered,
             selectedAnswer: userAnswer,
-            showCorrectAnswer: isAnswered && widget.showExplanations,
+            showCorrectAnswer:
+                isAnswered && isFlipped && widget.showExplanations,
             onFlip: null, // Managed by wrapper now
             isFlipped: isFlipped,
             mode: widget.mode,
