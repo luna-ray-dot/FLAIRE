@@ -157,6 +157,9 @@ class _UniversalQuestionFlashcardState extends State<UniversalQuestionFlashcard>
   // State for matching questions
   final Map<String, String> _matchingAnswers = {};
 
+  // 🐛 FIX #5: Prevent rapid flips that cause opacity issues
+  bool _isFlipping = false;
+
   @override
   void initState() {
     super.initState();
@@ -183,12 +186,18 @@ class _UniversalQuestionFlashcardState extends State<UniversalQuestionFlashcard>
   void didUpdateWidget(UniversalQuestionFlashcard oldWidget) {
     super.didUpdateWidget(oldWidget);
 
-    // Animate flip when isFlipped changes
-    if (widget.isFlipped != oldWidget.isFlipped) {
+    // 🐛 FIX #5: Animate flip when isFlipped changes (with rapid-flip guard)
+    if (widget.isFlipped != oldWidget.isFlipped && !_isFlipping) {
+      _isFlipping = true;
+
       if (widget.isFlipped) {
-        _flipController.forward();
+        _flipController.forward().then((_) {
+          if (mounted) _isFlipping = false;
+        });
       } else {
-        _flipController.reverse();
+        _flipController.reverse().then((_) {
+          if (mounted) _isFlipping = false;
+        });
       }
     }
 
@@ -375,6 +384,7 @@ class _UniversalQuestionFlashcardState extends State<UniversalQuestionFlashcard>
 
   @override
   void dispose() {
+    _flipController.stop(); // 🐛 FIX #5: Stop animation before dispose
     _flipController.dispose();
     _scrollController.dispose();
     _essayController.dispose();
@@ -408,10 +418,28 @@ class _UniversalQuestionFlashcardState extends State<UniversalQuestionFlashcard>
       child: AnimatedBuilder(
         animation: _flipAnimation,
         builder: (context, child) {
+          // 🐛 FIX #5: Safety check for disposed controller
+          if (!mounted) {
+            return _buildFront();
+          }
+
           final isShowingFront = _flipAnimation.value < 0.5;
-          final opacity = isShowingFront
-              ? (1.0 - _flipAnimation.value * 2).clamp(0.0, 1.0)
-              : ((_flipAnimation.value - 0.5) * 2).clamp(0.0, 1.0);
+
+          // 🐛 FIX #5: Calculate opacity with NaN and infinite guards
+          final rawOpacity = isShowingFront
+              ? (1.0 - _flipAnimation.value * 2)
+              : ((_flipAnimation.value - 0.5) * 2);
+
+          // Guard against NaN, infinite, and out-of-range values
+          final opacity = (rawOpacity.isNaN || rawOpacity.isInfinite)
+              ? 0.0
+              : rawOpacity.clamp(0.0, 1.0);
+
+          // Debug logging for opacity issues
+          if (opacity < 0.0 || opacity > 1.0) {
+            print(
+                '⚠️ OPACITY BUG: value=$opacity, animValue=${_flipAnimation.value}');
+          }
 
           return Transform(
             alignment: Alignment.center,

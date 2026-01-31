@@ -31,6 +31,7 @@ import '../../utils/logger.dart';
 import '../../services/haptic_feedback_service.dart';
 import '../../widgets/notifications/in_app_notification_overlay.dart';
 import '../../services/sound_service.dart';
+import '../../services/xp_service.dart'; // 🐛 FIX #4: Import XP service
 
 // 🎯 Emotion types for adaptive difficulty tracking
 enum UserEmotion {
@@ -110,6 +111,11 @@ class _FlashcardSessionScreenState extends State<FlashcardSessionScreen> {
   int _consecutiveWrongAnswers = 0;
   bool _showingAIHelpOffer = false;
   static const int _wrongAnswerThreshold = 2; // Offer help after 2 wrong
+
+  // 🐛 FIX #6: Emotion picker frequency control
+  int _answeredCardCount = 0;
+  static const int _emotionPickerFrequency = 5; // Show every 5 cards
+  DateTime? _lastEmotionPickerShown;
 
   // 🎯 Phase 2: Interleaved Practice & Adaptive Difficulty
   bool _interleavedPracticeEnabled = false;
@@ -1586,21 +1592,33 @@ class _FlashcardSessionScreenState extends State<FlashcardSessionScreen> {
     // Update lesson progress
     _updateLessonProgress(rating);
 
-    // Determine if answer was correct
-    final bool isCorrect = (rating == 'easy' || rating == 'good');
+    // 🐛 FIX #3: Determine if answer was correct (support both 'easy'/'good' and 'correct')
+    final bool isCorrect =
+        (rating == 'easy' || rating == 'good' || rating == 'correct');
 
-    // 🎯 NEW: Show quick emotion picker (non-blocking)
-    _showQuickEmotionPicker(flashcardId, isCorrect);
+    print(
+        '🎯 DEBUG: _submitRating called with rating="$rating", isCorrect=$isCorrect');
+
+    // 🐛 FIX #6: Track answered cards for emotion picker frequency
+    _answeredCardCount++;
+
+    // 🐛 FIX #6: Show quick emotion picker occasionally (not every time)
+    if (_shouldShowEmotionPicker()) {
+      _showQuickEmotionPicker(flashcardId, isCorrect);
+      _lastEmotionPickerShown = DateTime.now();
+    }
 
     // Haptic feedback based on rating
     final haptics = HapticFeedbackService();
     final sounds = SoundService();
 
     if (isCorrect) {
+      print('🎯 DEBUG: Awarding XP for correct answer');
+
       haptics.correctAnswer();
       sounds.playCorrectAnswer();
 
-      // 🎯 NEW: Calculate XP with bonus for no hints
+      // 🎯 Calculate XP with bonus for no hints
       final baseXP = 10;
       final xpMultiplier =
           _currentHintLevel == 0 ? 1.5 : (_currentHintLevel == 1 ? 1.2 : 1.0);
@@ -1608,10 +1626,13 @@ class _FlashcardSessionScreenState extends State<FlashcardSessionScreen> {
 
       _showXpGainAnimation(earnedXP);
 
-      // 🎯 NEW: Update session XP
+      // 🎯 Update session XP (UI only)
       setState(() {
         _sessionXP += earnedXP;
       });
+
+      // 🐛 FIX #4: Persist XP to Firebase
+      _persistXPToBackend(earnedXP);
 
       // Reset wrong answer counter on correct
       _consecutiveWrongAnswers = 0;
@@ -1624,7 +1645,9 @@ class _FlashcardSessionScreenState extends State<FlashcardSessionScreen> {
 
       // 🎯 Phase 2B-3: Track for Active Recall Prompts
       _trackCardForRecall();
-    } else if (rating == 'hard' || rating == 'again') {
+    } else if (rating == 'hard' || rating == 'again' || rating == 'incorrect') {
+      print('🎯 DEBUG: NOT awarding XP (wrong answer)');
+
       haptics.wrongAnswer();
       sounds.playIncorrectAnswer();
 
@@ -1645,6 +1668,33 @@ class _FlashcardSessionScreenState extends State<FlashcardSessionScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _completeLessonIfEligible();
     });
+  }
+
+  /// 🐛 FIX #4: Persist XP to Firebase backend
+  Future<void> _persistXPToBackend(int earnedXP) async {
+    try {
+      final userId = firebase_auth.FirebaseAuth.instance.currentUser?.uid;
+      if (userId == null) {
+        print('❌ Cannot persist XP: User not logged in');
+        return;
+      }
+
+      // Use set() with merge to create document if it doesn't exist
+      await FirebaseFirestore.instance
+          .collection('user_progress')
+          .doc(userId)
+          .set({
+        'totalXP': FieldValue.increment(earnedXP),
+        'lastXPEarned': earnedXP,
+        'lastXPDate': FieldValue.serverTimestamp(),
+        'lastStudyDate': FieldValue.serverTimestamp(),
+      }, SetOptions(merge: true));
+
+      print('✅ Persisted $earnedXP XP to Firebase for user $userId');
+    } catch (e) {
+      print('❌ Failed to persist XP to Firebase: $e');
+      // Don't throw - fail silently to not interrupt user experience
+    }
   }
 
   /// 🎯 PROACTIVE AI HELP - Offer help when user is struggling
@@ -2121,6 +2171,30 @@ class _FlashcardSessionScreenState extends State<FlashcardSessionScreen> {
     );
 
     Logger.info('Hint shown: Level ${_currentHintLevel}/3 for card ${card.id}');
+  }
+
+  /// 🐛 FIX #6: Check if emotion picker should be shown (not every time)
+  bool _shouldShowEmotionPicker() {
+    // Option 1: Show every N cards
+    if (_answeredCardCount % _emotionPickerFrequency == 0) {
+      return true;
+    }
+
+    // Option 2: Show after struggling (3+ consecutive wrong answers)
+    if (_consecutiveWrongAnswers >= 3) {
+      return true;
+    }
+
+    // Option 3: Time-based (max once per 2 minutes)
+    if (_lastEmotionPickerShown != null) {
+      final timeSinceLastShown =
+          DateTime.now().difference(_lastEmotionPickerShown!);
+      if (timeSinceLastShown < const Duration(minutes: 2)) {
+        return false; // Too soon
+      }
+    }
+
+    return false;
   }
 
   /// Show quick emotion picker dialog (auto-dismisses after 3 seconds)

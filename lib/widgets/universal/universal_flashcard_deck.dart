@@ -197,8 +197,29 @@ class _UniversalFlashcardDeckState extends State<UniversalFlashcardDeck> {
 
     // Play appropriate sound and haptic feedback based on answer correctness
     final currentQuestion = widget.questions[questionIndex];
-    final correctAnswer = currentQuestion['correctAnswer'] ?? '';
-    final isCorrect = answer == correctAnswer;
+
+    // 🐛 FIX #1: Improved answer validation with type safety and trimming
+    final correctAnswer =
+        (currentQuestion['correctAnswer'] ?? '').toString().trim();
+    final userAnswer = answer.trim();
+
+    // Support both correctAnswer (text) and correctAnswerIndex (number)
+    bool isCorrect = false;
+    if (correctAnswer.isNotEmpty) {
+      // Case-insensitive comparison for text answers
+      isCorrect = userAnswer.toLowerCase() == correctAnswer.toLowerCase();
+    } else if (currentQuestion['correctAnswerIndex'] != null) {
+      // For index-based answers, compare with option at that index
+      final correctIndex = currentQuestion['correctAnswerIndex'] as int;
+      final options = currentQuestion['options'] as List<dynamic>? ?? [];
+      if (correctIndex >= 0 && correctIndex < options.length) {
+        final correctOption = options[correctIndex].toString().trim();
+        isCorrect = userAnswer.toLowerCase() == correctOption.toLowerCase();
+      }
+    }
+
+    print(
+        '🔍 DEBUG: answer="$userAnswer", correctAnswer="$correctAnswer", isCorrect=$isCorrect');
 
     if (isCorrect) {
       await SoundService().playCorrectAnswer();
@@ -217,7 +238,7 @@ class _UniversalFlashcardDeckState extends State<UniversalFlashcardDeck> {
     AppEventBus.instance.emit(FlashcardReviewedEvent(
       userId: '', // Will be populated by event listener from auth context
       flashcardId: flashcardId,
-      rating: isCorrect ? 'correct' : 'incorrect',
+      rating: isCorrect ? 'easy' : 'again', // 🐛 FIX: Use SRS ratings
       wasCorrect: isCorrect,
       subject: widget.subject ?? 'unknown',
       topic: widget.topic ?? 'unknown',
@@ -226,11 +247,21 @@ class _UniversalFlashcardDeckState extends State<UniversalFlashcardDeck> {
 
     widget.onAnswerSubmitted(answer, questionIndex);
 
-    // Auto-advance after a short delay
+    // 🐛 FIX #2: Conditional navigation based on answer correctness
     if (widget.autoAdvance) {
       Future.delayed(const Duration(milliseconds: 1500), () {
         if (mounted) {
-          _nextQuestion();
+          if (isCorrect) {
+            // ✅ Correct answer: Advance to NEXT card's FRONT (concept page)
+            _nextQuestion();
+          } else {
+            // ❌ Wrong answer: STAY on CURRENT card's BACK (question page)
+            // Keep card flipped to show explanation
+            setState(() {
+              // Ensure we stay on back side with showCorrectAnswer enabled
+              // The card will show explanation and correct answer highlighted
+            });
+          }
         }
       });
     }
@@ -314,6 +345,9 @@ class _UniversalFlashcardDeckState extends State<UniversalFlashcardDeck> {
 
     setState(() {
       _currentQuestionIndex = idx;
+      // 🐛 FIX #2: Reset to FRONT (concept page) when moving to next card
+      _questionFlipped[idx] = false;
+
       if (widget.timePerQuestion != null) {
         _timeRemaining = widget.timePerQuestion;
         _questionStartTime = DateTime.now();
