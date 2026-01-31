@@ -552,10 +552,7 @@ class _UniversalQuestionFlashcardState extends State<UniversalQuestionFlashcard>
           _buildQuestionText(),
           const SizedBox(height: 16),
           _buildAnswerOptions(),
-          if (widget.hint != null && widget.hint!.isNotEmpty) ...[
-            const SizedBox(height: 12),
-            _buildHintButton(),
-          ],
+          // 🎯 REMOVED: Hint button moved to top of question box
         ],
       ),
     );
@@ -706,6 +703,55 @@ class _UniversalQuestionFlashcardState extends State<UniversalQuestionFlashcard>
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: [
+          // 🎯 NEW: Header row with hint button on left
+          if (widget.hint != null && widget.hint!.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.start,
+                children: [
+                  // Hint button on the left
+                  InkWell(
+                    onTap: () {
+                      HapticFeedback.lightImpact();
+                      _showHintDialog();
+                    },
+                    borderRadius: BorderRadius.circular(20),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 12, vertical: 6),
+                      decoration: BoxDecoration(
+                        color: Colors.amber.withValues(alpha: 0.2),
+                        borderRadius: BorderRadius.circular(20),
+                        border: Border.all(
+                          color: Colors.amber.withValues(alpha: 0.5),
+                          width: 1,
+                        ),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.lightbulb_outline,
+                            color: Colors.amber,
+                            size: 16,
+                          ),
+                          const SizedBox(width: 6),
+                          Text(
+                            'Hint',
+                            style: TextStyle(
+                              color: Colors.amber,
+                              fontWeight: FontWeight.bold,
+                              fontSize: 14,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
           // Show diagram/illustration if available (Imagen 3 generated)
           if (widget.diagramData != null && widget.diagramData!.isNotEmpty)
             _buildDiagramDisplay(),
@@ -848,8 +894,8 @@ class _UniversalQuestionFlashcardState extends State<UniversalQuestionFlashcard>
         final index = entry.key;
         final option = entry.value;
         final isSelected = widget.selectedAnswer == option;
-        final isCorrect =
-            widget.showCorrectAnswer && option == widget.correctAnswer;
+        // 🎯 CHANGED: Don't highlight correct answer, only show wrong answer in red
+        final isCorrect = false; // Never show correct answer
         final isWrong = widget.showCorrectAnswer &&
             isSelected &&
             option != widget.correctAnswer;
@@ -912,13 +958,8 @@ class _UniversalQuestionFlashcardState extends State<UniversalQuestionFlashcard>
                         ),
                       ),
                     ),
-                    if (isCorrect)
-                      const Icon(
-                        Icons.check_circle,
-                        color: Colors.green,
-                        size: 24,
-                      )
-                    else if (isWrong)
+                    // 🎯 CHANGED: Only show wrong icon (red X), never show correct answer
+                    if (isWrong)
                       const Icon(
                         Icons.cancel,
                         color: Colors.red,
@@ -1088,27 +1129,7 @@ class _UniversalQuestionFlashcardState extends State<UniversalQuestionFlashcard>
     );
   }
 
-  Widget _buildHintButton() {
-    return SizedBox(
-      width: double.infinity,
-      child: ElevatedButton.icon(
-        onPressed: () {
-          HapticFeedback.lightImpact();
-          _showHintDialog();
-        },
-        icon: const Icon(Icons.lightbulb_outline),
-        label: const Text('Show Hint'),
-        style: ElevatedButton.styleFrom(
-          backgroundColor: Colors.amber.withValues(alpha: 0.2),
-          foregroundColor: Colors.white,
-          padding: const EdgeInsets.symmetric(vertical: 12),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
-          ),
-        ),
-      ),
-    );
-  }
+  // 🎯 REMOVED: _buildHintButton() - hint now shown in question header
 
   Widget _buildAnswerContent() {
     // For concept-test format, show TESTING content on back
