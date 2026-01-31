@@ -192,14 +192,14 @@ class _UniversalQuestionFlashcardState extends State<UniversalQuestionFlashcard>
     }
   }
 
-  // Auto-scroll to keep highlighted text visible - ULTRA-SMART VERSION
+  // Auto-scroll to keep highlighted text visible - TextPainter-based precise positioning
   void _autoScrollToHighlight() {
     // Schedule after frame render to get accurate positions
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!_scrollController.hasClients || widget.highlightStart < 0) return;
 
       try {
-        // Try to get actual render box of highlighted text for precise positioning
+        // Get RenderBox to obtain width constraint and global position
         final RenderBox? renderBox = _highlightedTextKey.currentContext
             ?.findRenderObject() as RenderBox?;
 
@@ -209,56 +209,86 @@ class _UniversalQuestionFlashcardState extends State<UniversalQuestionFlashcard>
           final currentScroll = scrollPosition.pixels;
           final maxScroll = scrollPosition.maxScrollExtent;
 
-          // Get text widget's global position
-          final textGlobalPosition = renderBox.localToGlobal(Offset.zero);
-
-          // Get the scroll container's global position
+          // Get scroll container's global position
           final RenderBox? scrollBox = _scrollController
               .position.context.notificationContext
               ?.findRenderObject() as RenderBox?;
 
           if (scrollBox != null) {
-            final scrollGlobalPosition = scrollBox.localToGlobal(Offset.zero);
+            final textGlobal = renderBox.localToGlobal(Offset.zero);
+            final scrollGlobal = scrollBox.localToGlobal(Offset.zero);
 
-            // Calculate text position relative to viewport (not scroll content)
-            // This is where the text currently appears on screen
-            final textScreenY = textGlobalPosition.dy - scrollGlobalPosition.dy;
+            // Use TextPainter to compute exact caret offset for the highlighted character
+            final fullText = widget.currentTtsText;
+            if (fullText.isEmpty) return;
 
-            // Define comfort zone (middle 50% of visible viewport)
+            final textStyle = const TextStyle(
+              color: Colors.white,
+              fontSize: 22,
+              height: 1.5,
+            );
+
+            final tp = TextPainter(
+              text: TextSpan(text: fullText, style: textStyle),
+              textDirection: TextDirection.ltr,
+              textAlign: TextAlign.left,
+            );
+
+            // Layout with same max width as the RenderBox to mirror wrapping
+            tp.layout(maxWidth: renderBox.size.width);
+
+            final int charIndex =
+                widget.highlightStart.clamp(0, fullText.length);
+            final caretOffset = tp.getOffsetForCaret(
+              TextPosition(offset: charIndex),
+              Rect.zero,
+            );
+            final lineHeight = tp.preferredLineHeight;
+
+            // Calculate word position in global coordinates
+            final wordGlobalY = textGlobal.dy + caretOffset.dy;
+            final wordBottomGlobalY = wordGlobalY + lineHeight;
+
+            // Convert to screen-relative coordinates (relative to scroll viewport)
+            final wordScreenY = wordGlobalY - scrollGlobal.dy;
+            final wordBottomScreenY = wordBottomGlobalY - scrollGlobal.dy;
+
+            // Define comfort zone (middle 50% of viewport)
             final comfortZoneTop = viewportHeight * 0.25;
             final comfortZoneBottom = viewportHeight * 0.75;
 
             print(
-                '🎯 Screen: text@$textScreenY, viewport=$viewportHeight, comfort=$comfortZoneTop-$comfortZoneBottom, scroll=$currentScroll/$maxScroll');
+                '🎯 PreciseCaret: char=$charIndex caretY=${caretOffset.dy.toStringAsFixed(1)} wordScreen=$wordScreenY viewport=$viewportHeight comfort=$comfortZoneTop-$comfortZoneBottom scroll=$currentScroll/$maxScroll');
 
-            // Calculate how much to scroll
-            double scrollAdjustment;
+            // Calculate scroll adjustment needed
+            double? scrollAdjustment;
 
-            if (textScreenY < comfortZoneTop) {
-              // Text is too high on screen - need to scroll UP (reduce scroll value)
-              scrollAdjustment = textScreenY - comfortZoneTop;
-              print('⬆️ UP by ${scrollAdjustment.abs()}');
-            } else if (textScreenY > comfortZoneBottom) {
-              // Text is too low on screen - need to scroll DOWN (increase scroll value)
-              scrollAdjustment = textScreenY - comfortZoneBottom;
-              print('⬇️ DOWN by $scrollAdjustment');
+            if (wordScreenY < comfortZoneTop) {
+              // Word is above comfort zone - scroll up to bring it into view
+              scrollAdjustment = wordScreenY - comfortZoneTop;
+              print(
+                  '⬆️ Need UP by ${scrollAdjustment.abs().toStringAsFixed(1)}');
+            } else if (wordBottomScreenY > comfortZoneBottom) {
+              // Word bottom is below comfort zone - scroll down
+              scrollAdjustment = wordBottomScreenY - comfortZoneBottom;
+              print('⬇️ Need DOWN by ${scrollAdjustment.toStringAsFixed(1)}');
             } else {
-              print('✋ STAY: text in comfort zone');
-              return; // Already in good position
+              print('✋ STAY: word in comfort zone');
+              return;
             }
 
             // Calculate target scroll position
             final targetScroll =
                 (currentScroll + scrollAdjustment).clamp(0.0, maxScroll);
 
-            // Check if we're trying to scroll beyond limits
-            if (scrollAdjustment > 0 && currentScroll >= maxScroll - 5) {
-              print('🛑 AT BOTTOM - cannot scroll down');
+            // Only scroll if we're not at the limits
+            if (scrollAdjustment > 0 && currentScroll >= maxScroll - 1) {
+              print('🛑 AT BOTTOM');
               return;
             }
 
-            if (scrollAdjustment < 0 && currentScroll <= 5) {
-              print('🛑 AT TOP - cannot scroll up');
+            if (scrollAdjustment < 0 && currentScroll <= 1) {
+              print('🛑 AT TOP');
               return;
             }
 
