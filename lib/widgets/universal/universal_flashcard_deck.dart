@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'universal_question_flashcard.dart';
 import 'swipeable_flashcard_wrapper.dart';
+import 'flashcard_animations.dart';
 import '../../services/sound_service.dart';
 import '../../services/analytics_service.dart';
 import '../../services/analytics_events.dart';
@@ -106,6 +107,8 @@ class _UniversalFlashcardDeckState extends State<UniversalFlashcardDeck> {
   Timer? _timer;
   Timer? _autoAdvanceTimer; // Timer for auto-advancing after correct answer
   bool _isAutoAdvancing = false; // Track if auto-advance is in progress
+  bool _showCheckmark = false; // Show checkmark animation
+  bool _showShake = false; // Show shake animation
   late DateTime _deckStartTime;
   final AnalyticsService _analytics = AnalyticsService();
 
@@ -249,35 +252,50 @@ class _UniversalFlashcardDeckState extends State<UniversalFlashcardDeck> {
       responseTime: responseTime,
     ));
 
-    widget.onAnswerSubmitted(answer, questionIndex);
+        widget.onAnswerSubmitted(answer, questionIndex);
 
-    // � NEW: Auto-advance logic with timer
+    // 🚀 NEW: Auto-advance logic with animations
     if (widget.autoAdvance) {
       if (isCorrect) {
-        // ✅ Correct answer: Start auto-advance timer (1.5s)
+        // ✅ Correct answer: Show checkmark + Start auto-advance timer (1.5s)
         setState(() {
+          _showCheckmark = true;
           _isAutoAdvancing = true;
         });
 
         _autoAdvanceTimer?.cancel(); // Cancel any existing timer
         _autoAdvanceTimer = Timer(const Duration(milliseconds: 1500), () {
           if (mounted && _isAutoAdvancing) {
-            _isAutoAdvancing = false;
+            setState(() {
+              _showCheckmark = false;
+              _isAutoAdvancing = false;
+            });
             _nextQuestion();
           }
         });
       } else {
-        // ❌ Wrong answer: STAY on CURRENT card's BACK (question page)
+        // ❌ Wrong answer: Show shake animation + Stay on card
+        setState(() {
+          _showShake = true;
+        });
+
+        // Hide shake after animation completes
+        Timer(const Duration(milliseconds: 400), () {
+          if (mounted) {
+            setState(() {
+              _showShake = false;
+            });
+          }
+        });
+
         // Cancel any auto-advance timer
         _autoAdvanceTimer?.cancel();
         setState(() {
           _isAutoAdvancing = false;
-          // Keep card flipped to show explanation
         });
       }
     }
   }
-
   void _nextQuestion() async {
     // Cancel auto-advance timer if user manually navigates
     _autoAdvanceTimer?.cancel();
@@ -517,55 +535,82 @@ class _UniversalFlashcardDeckState extends State<UniversalFlashcardDeck> {
     final isFirstCard = _currentQuestionIndex == 0;
     final isLastCard = _currentQuestionIndex == widget.questions.length - 1;
 
-    return SwipeableFlashcardWrapper(
-      canSwipeLeft: canSwipeLeft,
-      canSwipeRight: canSwipeRight,
-      onSwipeLeft: _nextQuestion,
-      onSwipeRight: _previousQuestion,
-      onTap: widget.allowFlip ? _flipCard : () {},
-      onLongPress: _showExplanationModal,
-      isFirstCard: isFirstCard,
-      isLastCard: isLastCard,
-      isDuringAnimation: _isAutoAdvancing, // Lock gestures during auto-advance
-      child: UniversalQuestionFlashcard(
-        question: currentQuestionData['question'],
-        options: currentQuestionData['options'],
-        correctAnswer: currentQuestionData['correctAnswer'],
-        explanation: currentQuestionData['explanation'],
-        hint: currentQuestionData['hint'],
-        difficulty: currentQuestionData['difficulty'],
-        questionNumber: _currentQuestionIndex + 1,
-        totalQuestions: widget.questions.length,
-        timeRemaining: _timeRemaining,
-        onAnswerSelected: (answer) =>
-            _submitAnswer(answer, _currentQuestionIndex),
-        isAnswered: isAnswered,
-        selectedAnswer: userAnswer,
-        showCorrectAnswer: isAnswered && widget.showExplanations,
-        onFlip: null, // Managed by wrapper now
-        isFlipped: isFlipped,
-        mode: widget.mode,
-        allowFlip: widget.allowFlip,
-        // Diagram data (Imagen 3 generated illustrations)
-        diagramData: currentQuestionData['diagramData'] as String?,
-        diagramMimeType: currentQuestionData['diagramMimeType'] as String?,
-        diagramPrompt: currentQuestionData['diagramPrompt'] as String?,
-        // Recycling metadata
-        timesReused: currentQuestionData['timesReused'] as int?,
-        isVariation: currentQuestionData['isVariation'] as bool?,
-        variationNumber: currentQuestionData['variationNumber'] as int?,
-        // Concept-test fields (LEARN-THEN-TEST model)
-        isConceptTest: currentQuestionData['isConceptTest'] as bool? ?? false,
-        concept: currentQuestionData['concept'] as String?,
-        conceptNotes: currentQuestionData['conceptNotes'] as String?,
-        example: currentQuestionData['example'] as String?,
-        correctAnswerIndex: currentQuestionData['correctAnswerIndex'] as int?,
-        // TTS Highlighting
-        highlightStart: widget.highlightStart,
-        highlightEnd: widget.highlightEnd,
-        currentTtsText: widget.currentTtsText,
-        onTextTap: widget.onTextTap,
-      ),
+    return Stack(
+      children: [
+        SwipeableFlashcardWrapper(
+          canSwipeLeft: canSwipeLeft,
+          canSwipeRight: canSwipeRight,
+          onSwipeLeft: _nextQuestion,
+          onSwipeRight: _previousQuestion,
+          onTap: widget.allowFlip ? _flipCard : () {},
+          onLongPress: _showExplanationModal,
+          isFirstCard: isFirstCard,
+          isLastCard: isLastCard,
+          isDuringAnimation: _isAutoAdvancing, // Lock gestures during auto-advance
+          child: UniversalQuestionFlashcard(
+            question: currentQuestionData['question'],
+            options: currentQuestionData['options'],
+            correctAnswer: currentQuestionData['correctAnswer'],
+            explanation: currentQuestionData['explanation'],
+            hint: currentQuestionData['hint'],
+            difficulty: currentQuestionData['difficulty'],
+            questionNumber: _currentQuestionIndex + 1,
+            totalQuestions: widget.questions.length,
+            timeRemaining: _timeRemaining,
+            onAnswerSelected: (answer) =>
+                _submitAnswer(answer, _currentQuestionIndex),
+            isAnswered: isAnswered,
+            selectedAnswer: userAnswer,
+            showCorrectAnswer: isAnswered && widget.showExplanations,
+            onFlip: null, // Managed by wrapper now
+            isFlipped: isFlipped,
+            mode: widget.mode,
+            allowFlip: widget.allowFlip,
+            // Diagram data (Imagen 3 generated illustrations)
+            diagramData: currentQuestionData['diagramData'] as String?,
+            diagramMimeType: currentQuestionData['diagramMimeType'] as String?,
+            diagramPrompt: currentQuestionData['diagramPrompt'] as String?,
+            // Recycling metadata
+            timesReused: currentQuestionData['timesReused'] as int?,
+            isVariation: currentQuestionData['isVariation'] as bool?,
+            variationNumber: currentQuestionData['variationNumber'] as int?,
+            // Concept-test fields (LEARN-THEN-TEST model)
+            isConceptTest: currentQuestionData['isConceptTest'] as bool? ?? false,
+            concept: currentQuestionData['concept'] as String?,
+            conceptNotes: currentQuestionData['conceptNotes'] as String?,
+            example: currentQuestionData['example'] as String?,
+            correctAnswerIndex: currentQuestionData['correctAnswerIndex'] as int?,
+            // TTS Highlighting
+            highlightStart: widget.highlightStart,
+            highlightEnd: widget.highlightEnd,
+            currentTtsText: widget.currentTtsText,
+            onTextTap: widget.onTextTap,
+          ),
+        ),
+    
+        // Checkmark animation overlay (centered)
+        if (_showCheckmark)
+          Positioned.fill(
+            child: Center(
+              child: AnimatedCheckmark(
+                size: 120,
+                onComplete: () {
+                  // Checkmark will auto-hide after timer completes
+                },
+              ),
+            ),
+          ),
+    
+        // Red flash overlay on wrong answer
+        if (_showShake)
+          Positioned.fill(
+            child: RedFlashOverlay(
+              onComplete: () {
+                // Flash completes automatically
+              },
+            ),
+          ),
+      ],
     );
   }
 
