@@ -538,8 +538,30 @@ class _FlashcardSessionScreenState extends State<FlashcardSessionScreen> {
                 onAnswerSubmitted: (answer, questionIndex) {
                   final flashcard =
                       studyProvider.currentFlashcards[questionIndex];
+
+                  // 🐛 FIX: Determine if answer is correct by comparing with flashcard data
+                  bool isCorrect = false;
+                  if (flashcard.correctAnswerIndex != null &&
+                      flashcard.options != null) {
+                    // For multiple choice questions with correctAnswerIndex
+                    final correctIndex = flashcard.correctAnswerIndex!;
+                    if (correctIndex >= 0 &&
+                        correctIndex < flashcard.options!.length) {
+                      final correctOption =
+                          flashcard.options![correctIndex].trim();
+                      isCorrect = answer.trim().toLowerCase() ==
+                          correctOption.toLowerCase();
+                    }
+                  }
+
+                  // Map to rating based on correctness (easy = correct, again = wrong)
+                  final rating = isCorrect ? 'easy' : 'again';
+
+                  print(
+                      '🎯 DEBUG: answer="$answer", isCorrect=$isCorrect, rating=$rating');
+
                   _submitRating(
-                    _mapRatingAnswer(answer),
+                    rating,
                     flashcardId: flashcard.id,
                   );
                   // ignore: unawaited_futures
@@ -548,6 +570,7 @@ class _FlashcardSessionScreenState extends State<FlashcardSessionScreen> {
                     parameters: {
                       'session_id': widget.sessionId,
                       'question_index': questionIndex + 1,
+                      'is_correct': isCorrect,
                     },
                   );
                 },
@@ -2017,21 +2040,6 @@ class _FlashcardSessionScreenState extends State<FlashcardSessionScreen> {
         return 4;
       default:
         return 3;
-    }
-  }
-
-  String _mapRatingAnswer(String answer) {
-    switch (answer) {
-      case 'Again':
-        return 'again';
-      case 'Hard':
-        return 'hard';
-      case 'Good':
-        return 'good';
-      case 'Easy':
-        return 'easy';
-      default:
-        return 'good';
     }
   }
 

@@ -96,12 +96,15 @@ class UniversalFlashcardDeck extends StatefulWidget {
   State<UniversalFlashcardDeck> createState() => _UniversalFlashcardDeckState();
 }
 
-class _UniversalFlashcardDeckState extends State<UniversalFlashcardDeck> {
+class _UniversalFlashcardDeckState extends State<UniversalFlashcardDeck>
+    with WidgetsBindingObserver {
   int _currentQuestionIndex = 0;
 
   final Map<int, String> _userAnswers = {};
   final Map<int, bool> _questionFlipped = {};
   final Map<int, bool> _questionAnswered = {};
+  final Map<int, bool> _questionAnsweredCorrectly =
+      {}; // Track which cards were answered correctly (for XP prevention)
 
   Duration? _timeRemaining;
   DateTime? _questionStartTime;
@@ -117,6 +120,9 @@ class _UniversalFlashcardDeckState extends State<UniversalFlashcardDeck> {
   @override
   void initState() {
     super.initState();
+
+    // 🔄 Register app lifecycle observer for background save
+    WidgetsBinding.instance.addObserver(this);
 
     // Restore saved position if available
     _restoreSavedPosition();
@@ -178,6 +184,9 @@ class _UniversalFlashcardDeckState extends State<UniversalFlashcardDeck> {
 
   @override
   void dispose() {
+    // 🔄 Unregister app lifecycle observer
+    WidgetsBinding.instance.removeObserver(this);
+
     // Save position before disposing
     _saveCurrentPosition();
 
@@ -186,6 +195,20 @@ class _UniversalFlashcardDeckState extends State<UniversalFlashcardDeck> {
     _timer?.cancel();
     _autoAdvanceTimer?.cancel();
     super.dispose();
+  }
+
+  /// 🔄 Handle app lifecycle changes to save position when app goes to background
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    super.didChangeAppLifecycleState(state);
+
+    // Save position when app goes to background or is paused
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.inactive ||
+        state == AppLifecycleState.detached) {
+      debugPrint('📱 App lifecycle: $state - Saving flashcard position');
+      _saveCurrentPosition();
+    }
   }
 
   @override
@@ -259,10 +282,17 @@ class _UniversalFlashcardDeckState extends State<UniversalFlashcardDeck> {
     print(
         '🔍 DEBUG: answer="$userAnswer", correctAnswer="$correctAnswer", isCorrect=$isCorrect');
 
-    if (isCorrect) {
+    // 🐛 FIX: Prevent duplicate XP - only mark as answered correctly once
+    final bool alreadyAwardedXP =
+        _questionAnsweredCorrectly[questionIndex] ?? false;
+    if (isCorrect && !alreadyAwardedXP) {
+      _questionAnsweredCorrectly[questionIndex] = true;
       await SoundService().playCorrectAnswer();
-    } else {
+    } else if (!isCorrect) {
       await SoundService().playIncorrectAnswer();
+    } else {
+      // Correct but already awarded XP - play lighter feedback
+      await SoundService().playCorrectAnswer();
     }
 
     // Emit FlashcardReviewedEvent for cross-feature communication
@@ -283,7 +313,10 @@ class _UniversalFlashcardDeckState extends State<UniversalFlashcardDeck> {
       responseTime: responseTime,
     ));
 
-    widget.onAnswerSubmitted(answer, questionIndex);
+    // 🐛 FIX: Only call onAnswerSubmitted if XP not already awarded
+    if (!alreadyAwardedXP) {
+      widget.onAnswerSubmitted(answer, questionIndex);
+    }
 
     // 🚀 NEW: Auto-advance logic with animations
     if (widget.autoAdvance) {

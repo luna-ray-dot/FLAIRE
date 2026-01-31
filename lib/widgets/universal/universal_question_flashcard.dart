@@ -1363,15 +1363,19 @@ class _UniversalQuestionFlashcardState extends State<UniversalQuestionFlashcard>
     IconData? trailingIcon;
 
     if (showResult) {
-      if (isCorrect) {
+      // 🐛 FIX: Only show feedback for user's selection, don't reveal correct answer
+      if (isSelected && isCorrect) {
+        // User selected correct answer - show green
         backgroundColor = Colors.green.withValues(alpha: 0.3);
         borderColor = Colors.green;
         trailingIcon = Icons.check_circle;
-      } else if (isSelected) {
+      } else if (isSelected && !isCorrect) {
+        // User selected wrong answer - show red
         backgroundColor = Colors.red.withValues(alpha: 0.3);
         borderColor = Colors.red;
         trailingIcon = Icons.cancel;
       } else {
+        // Don't highlight other options (don't reveal correct answer)
         backgroundColor = Colors.white.withValues(alpha: 0.05);
         borderColor = Colors.white.withValues(alpha: 0.2);
       }
