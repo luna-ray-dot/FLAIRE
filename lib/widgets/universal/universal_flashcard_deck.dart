@@ -6,6 +6,7 @@ import 'flashcard_animations.dart';
 import '../../services/sound_service.dart';
 import '../../services/analytics_service.dart';
 import '../../services/analytics_events.dart';
+import '../../services/flashcard_position_service.dart';
 import '../../core/events/app_event_bus.dart';
 
 /// Controller to imperatively control a UniversalFlashcardDeck instance.
@@ -111,10 +112,14 @@ class _UniversalFlashcardDeckState extends State<UniversalFlashcardDeck> {
   bool _showShake = false; // Show shake animation
   late DateTime _deckStartTime;
   final AnalyticsService _analytics = AnalyticsService();
+  final FlashcardPositionService _positionService = FlashcardPositionService();
 
   @override
   void initState() {
     super.initState();
+
+    // Restore saved position if available
+    _restoreSavedPosition();
 
     if (widget.timePerQuestion != null) {
       _timeRemaining = widget.timePerQuestion;
@@ -148,8 +153,34 @@ class _UniversalFlashcardDeckState extends State<UniversalFlashcardDeck> {
     );
   }
 
+  /// Restore the saved flashcard position from local storage
+  Future<void> _restoreSavedPosition() async {
+    if (widget.sessionId == null) return;
+
+    try {
+      await _positionService.init();
+      final savedPosition = await _positionService.getPosition(
+        lessonId: widget.sessionId!,
+      );
+
+      if (savedPosition != null && savedPosition < widget.questions.length) {
+        if (mounted) {
+          setState(() {
+            _currentQuestionIndex = savedPosition;
+          });
+        }
+      }
+    } catch (e) {
+      // Silently fail - just start from beginning if restore fails
+      debugPrint('Failed to restore flashcard position: $e');
+    }
+  }
+
   @override
   void dispose() {
+    // Save position before disposing
+    _saveCurrentPosition();
+
     // Detach controller
     widget.controller?._detach();
     _timer?.cancel();
@@ -252,7 +283,7 @@ class _UniversalFlashcardDeckState extends State<UniversalFlashcardDeck> {
       responseTime: responseTime,
     ));
 
-        widget.onAnswerSubmitted(answer, questionIndex);
+    widget.onAnswerSubmitted(answer, questionIndex);
 
     // 🚀 NEW: Auto-advance logic with animations
     if (widget.autoAdvance) {
@@ -296,6 +327,7 @@ class _UniversalFlashcardDeckState extends State<UniversalFlashcardDeck> {
       }
     }
   }
+
   void _nextQuestion() async {
     // Cancel auto-advance timer if user manually navigates
     _autoAdvanceTimer?.cancel();
@@ -322,6 +354,15 @@ class _UniversalFlashcardDeckState extends State<UniversalFlashcardDeck> {
     if (_currentQuestionIndex < widget.questions.length - 1) {
       _goToIndex(_currentQuestionIndex + 1);
     } else {
+      // Deck completed - clear saved position
+      if (widget.sessionId != null) {
+        _positionService
+            .clearPosition(lessonId: widget.sessionId!)
+            .catchError((e) {
+          debugPrint('Failed to clear flashcard position: $e');
+        });
+      }
+
       await SoundService().playSessionComplete();
       final duration = DateTime.now().difference(_deckStartTime);
       // ignore: unawaited_futures
@@ -385,7 +426,26 @@ class _UniversalFlashcardDeckState extends State<UniversalFlashcardDeck> {
       _startTimer();
     }
     widget.onQuestionChanged?.call(_currentQuestionIndex + 1);
+
+    // Save position after each card change
+    _saveCurrentPosition();
+
     return true;
+  }
+
+  /// Save the current flashcard position to local storage
+  void _saveCurrentPosition() {
+    if (widget.sessionId == null) return;
+
+    // Save asynchronously without blocking UI
+    _positionService
+        .savePosition(
+      lessonId: widget.sessionId!,
+      currentIndex: _currentQuestionIndex,
+    )
+        .catchError((e) {
+      debugPrint('Failed to save flashcard position: $e');
+    });
   }
 
   bool _jumpToIndex(int oneBased) {
@@ -546,7 +606,8 @@ class _UniversalFlashcardDeckState extends State<UniversalFlashcardDeck> {
           onLongPress: _showExplanationModal,
           isFirstCard: isFirstCard,
           isLastCard: isLastCard,
-          isDuringAnimation: _isAutoAdvancing, // Lock gestures during auto-advance
+          isDuringAnimation:
+              _isAutoAdvancing, // Lock gestures during auto-advance
           child: UniversalQuestionFlashcard(
             question: currentQuestionData['question'],
             options: currentQuestionData['options'],
@@ -575,11 +636,13 @@ class _UniversalFlashcardDeckState extends State<UniversalFlashcardDeck> {
             isVariation: currentQuestionData['isVariation'] as bool?,
             variationNumber: currentQuestionData['variationNumber'] as int?,
             // Concept-test fields (LEARN-THEN-TEST model)
-            isConceptTest: currentQuestionData['isConceptTest'] as bool? ?? false,
+            isConceptTest:
+                currentQuestionData['isConceptTest'] as bool? ?? false,
             concept: currentQuestionData['concept'] as String?,
             conceptNotes: currentQuestionData['conceptNotes'] as String?,
             example: currentQuestionData['example'] as String?,
-            correctAnswerIndex: currentQuestionData['correctAnswerIndex'] as int?,
+            correctAnswerIndex:
+                currentQuestionData['correctAnswerIndex'] as int?,
             // TTS Highlighting
             highlightStart: widget.highlightStart,
             highlightEnd: widget.highlightEnd,
@@ -587,7 +650,7 @@ class _UniversalFlashcardDeckState extends State<UniversalFlashcardDeck> {
             onTextTap: widget.onTextTap,
           ),
         ),
-    
+
         // Checkmark animation overlay (centered)
         if (_showCheckmark)
           Positioned.fill(
@@ -600,7 +663,7 @@ class _UniversalFlashcardDeckState extends State<UniversalFlashcardDeck> {
               ),
             ),
           ),
-    
+
         // Red flash overlay on wrong answer
         if (_showShake)
           Positioned.fill(
