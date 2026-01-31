@@ -1141,34 +1141,10 @@ class _UniversalQuestionFlashcardState extends State<UniversalQuestionFlashcard>
         mainAxisSize: MainAxisSize.max, // Ensure column takes full height
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Header - TESTING PHASE indicator
+          // Header - Difficulty indicator only
           Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            mainAxisAlignment: MainAxisAlignment.end,
             children: [
-              Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                decoration: BoxDecoration(
-                  color: Colors.green.shade700,
-                  borderRadius: BorderRadius.circular(20),
-                ),
-                child: const Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(Icons.quiz, color: Colors.white, size: 18),
-                    SizedBox(width: 8),
-                    Text(
-                      'TESTING PHASE',
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontWeight: FontWeight.bold,
-                        fontSize: 16, // Increased from 12
-                        letterSpacing: 1.2,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
               Container(
                 padding:
                     const EdgeInsets.symmetric(horizontal: 12, vertical: 6),

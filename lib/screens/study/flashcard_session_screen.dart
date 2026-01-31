@@ -363,11 +363,14 @@ class _FlashcardSessionScreenState extends State<FlashcardSessionScreen> {
               // Get flip state from deck controller
               final isFlipped = _deckController.isCardFlipped(idx);
 
+              print('🔊 TTS: Card $idx isFlipped=$isFlipped');
+
               // Build content based on card side
               StringBuffer contentBuffer = StringBuffer();
 
               if (isFlipped) {
                 // Back side - Question and options
+                print('🔊 TTS: Reading BACK (question)');
                 contentBuffer.write('Question: ');
                 contentBuffer.write(card.displayQuestion);
                 contentBuffer.write('. ');
@@ -386,6 +389,7 @@ class _FlashcardSessionScreenState extends State<FlashcardSessionScreen> {
                 }
               } else {
                 // Front side - Concept and notes
+                print('🔊 TTS: Reading FRONT (concept notes)');
                 if (card.concept != null && card.concept!.isNotEmpty) {
                   contentBuffer.write('Concept: ');
                   contentBuffer.write(card.concept);
