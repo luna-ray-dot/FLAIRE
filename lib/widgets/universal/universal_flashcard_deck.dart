@@ -104,6 +104,8 @@ class _UniversalFlashcardDeckState extends State<UniversalFlashcardDeck> {
   Duration? _timeRemaining;
   DateTime? _questionStartTime;
   Timer? _timer;
+  Timer? _autoAdvanceTimer; // Timer for auto-advancing after correct answer
+  bool _isAutoAdvancing = false; // Track if auto-advance is in progress
   late DateTime _deckStartTime;
   final AnalyticsService _analytics = AnalyticsService();
 
@@ -148,6 +150,7 @@ class _UniversalFlashcardDeckState extends State<UniversalFlashcardDeck> {
     // Detach controller
     widget.controller?._detach();
     _timer?.cancel();
+    _autoAdvanceTimer?.cancel();
     super.dispose();
   }
 
@@ -248,27 +251,40 @@ class _UniversalFlashcardDeckState extends State<UniversalFlashcardDeck> {
 
     widget.onAnswerSubmitted(answer, questionIndex);
 
-    // 🐛 FIX #2: Conditional navigation based on answer correctness
+    // � NEW: Auto-advance logic with timer
     if (widget.autoAdvance) {
-      Future.delayed(const Duration(milliseconds: 1500), () {
-        if (mounted) {
-          if (isCorrect) {
-            // ✅ Correct answer: Advance to NEXT card's FRONT (concept page)
+      if (isCorrect) {
+        // ✅ Correct answer: Start auto-advance timer (1.5s)
+        setState(() {
+          _isAutoAdvancing = true;
+        });
+
+        _autoAdvanceTimer?.cancel(); // Cancel any existing timer
+        _autoAdvanceTimer = Timer(const Duration(milliseconds: 1500), () {
+          if (mounted && _isAutoAdvancing) {
+            _isAutoAdvancing = false;
             _nextQuestion();
-          } else {
-            // ❌ Wrong answer: STAY on CURRENT card's BACK (question page)
-            // Keep card flipped to show explanation
-            setState(() {
-              // Ensure we stay on back side with showCorrectAnswer enabled
-              // The card will show explanation and correct answer highlighted
-            });
           }
-        }
-      });
+        });
+      } else {
+        // ❌ Wrong answer: STAY on CURRENT card's BACK (question page)
+        // Cancel any auto-advance timer
+        _autoAdvanceTimer?.cancel();
+        setState(() {
+          _isAutoAdvancing = false;
+          // Keep card flipped to show explanation
+        });
+      }
     }
   }
 
   void _nextQuestion() async {
+    // Cancel auto-advance timer if user manually navigates
+    _autoAdvanceTimer?.cancel();
+    setState(() {
+      _isAutoAdvancing = false;
+    });
+
     // Block navigation until answer is submitted
     final isAnswered = _questionAnswered[_currentQuestionIndex] ?? false;
     if (!isAnswered) {
@@ -307,6 +323,12 @@ class _UniversalFlashcardDeckState extends State<UniversalFlashcardDeck> {
   }
 
   void _previousQuestion() async {
+    // Cancel auto-advance timer if user manually navigates
+    _autoAdvanceTimer?.cancel();
+    setState(() {
+      _isAutoAdvancing = false;
+    });
+
     // Allow going back to review previous cards (up to 3 cards back)
     if (_currentQuestionIndex > 0) {
       _goToIndex(_currentQuestionIndex - 1);
@@ -504,7 +526,7 @@ class _UniversalFlashcardDeckState extends State<UniversalFlashcardDeck> {
       onLongPress: _showExplanationModal,
       isFirstCard: isFirstCard,
       isLastCard: isLastCard,
-      isDuringAnimation: false, // TODO: Hook up to XP animation state
+      isDuringAnimation: _isAutoAdvancing, // Lock gestures during auto-advance
       child: UniversalQuestionFlashcard(
         question: currentQuestionData['question'],
         options: currentQuestionData['options'],
