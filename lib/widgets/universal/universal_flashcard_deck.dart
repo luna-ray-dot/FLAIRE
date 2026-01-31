@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'universal_question_flashcard.dart';
+import 'swipeable_flashcard_wrapper.dart';
 import '../../services/sound_service.dart';
 import '../../services/analytics_service.dart';
 import '../../services/analytics_events.dart';
@@ -306,21 +307,7 @@ class _UniversalFlashcardDeckState extends State<UniversalFlashcardDeck> {
   }
 
   void _previousQuestion() async {
-    // Block navigation until answer is submitted (same rule for previous)
-    final isAnswered = _questionAnswered[_currentQuestionIndex] ?? false;
-    if (!isAnswered) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Please answer the question before going back'),
-            duration: Duration(seconds: 2),
-            backgroundColor: Colors.orange,
-          ),
-        );
-      }
-      return;
-    }
-
+    // Allow going back to review previous cards (up to 3 cards back)
     if (_currentQuestionIndex > 0) {
       _goToIndex(_currentQuestionIndex - 1);
     }
@@ -471,20 +458,6 @@ class _UniversalFlashcardDeckState extends State<UniversalFlashcardDeck> {
     };
   }
 
-  /// Handle double-tap gesture for navigation
-  void _handleDoubleTap(TapDownDetails details) {
-    final screenWidth = MediaQuery.of(context).size.width;
-    final tapX = details.globalPosition.dx;
-
-    if (tapX < screenWidth / 2) {
-      // Double tap on left side - go to previous
-      _previousQuestion();
-    } else {
-      // Double tap on right side - go to next
-      _nextQuestion();
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     if (widget.questions.isEmpty) {
@@ -499,8 +472,39 @@ class _UniversalFlashcardDeckState extends State<UniversalFlashcardDeck> {
     final isFlipped = _questionFlipped[_currentQuestionIndex] ?? false;
     final userAnswer = _userAnswers[_currentQuestionIndex];
 
-    return GestureDetector(
-      onDoubleTapDown: _handleDoubleTap,
+    // Check if user answered correctly
+    final correctAnswer =
+        (currentQuestionData['correctAnswer'] ?? '').toString().trim();
+    bool isCorrect = false;
+    if (userAnswer != null && correctAnswer.isNotEmpty) {
+      isCorrect = userAnswer.toLowerCase() == correctAnswer.toLowerCase();
+    } else if (currentQuestionData['correctAnswerIndex'] != null &&
+        userAnswer != null) {
+      final correctIndex = currentQuestionData['correctAnswerIndex'] as int;
+      final options = currentQuestionData['options'] as List<dynamic>? ?? [];
+      if (correctIndex >= 0 && correctIndex < options.length) {
+        final correctOption = options[correctIndex].toString().trim();
+        isCorrect = userAnswer.toLowerCase() == correctOption.toLowerCase();
+      }
+    }
+
+    // Determine swipe permissions
+    final canSwipeLeft = isAnswered && isCorrect; // Only if answered correctly
+    final canSwipeRight =
+        _currentQuestionIndex > 0; // Can always go back unless first card
+    final isFirstCard = _currentQuestionIndex == 0;
+    final isLastCard = _currentQuestionIndex == widget.questions.length - 1;
+
+    return SwipeableFlashcardWrapper(
+      canSwipeLeft: canSwipeLeft,
+      canSwipeRight: canSwipeRight,
+      onSwipeLeft: _nextQuestion,
+      onSwipeRight: _previousQuestion,
+      onTap: widget.allowFlip ? _flipCard : () {},
+      onLongPress: _showExplanationModal,
+      isFirstCard: isFirstCard,
+      isLastCard: isLastCard,
+      isDuringAnimation: false, // TODO: Hook up to XP animation state
       child: UniversalQuestionFlashcard(
         question: currentQuestionData['question'],
         options: currentQuestionData['options'],
@@ -516,7 +520,7 @@ class _UniversalFlashcardDeckState extends State<UniversalFlashcardDeck> {
         isAnswered: isAnswered,
         selectedAnswer: userAnswer,
         showCorrectAnswer: isAnswered && widget.showExplanations,
-        onFlip: widget.allowFlip ? _flipCard : null,
+        onFlip: null, // Managed by wrapper now
         isFlipped: isFlipped,
         mode: widget.mode,
         allowFlip: widget.allowFlip,
@@ -539,6 +543,129 @@ class _UniversalFlashcardDeckState extends State<UniversalFlashcardDeck> {
         highlightEnd: widget.highlightEnd,
         currentTtsText: widget.currentTtsText,
         onTextTap: widget.onTextTap,
+      ),
+    );
+  }
+
+  void _showExplanationModal() {
+    final currentQuestionData =
+        _convertQuestion(widget.questions[_currentQuestionIndex]);
+    final explanation = currentQuestionData['explanation'];
+    final hint = currentQuestionData['hint'];
+
+    if (explanation == null && hint == null) {
+      // No explanation available
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('No detailed explanation available'),
+          duration: Duration(seconds: 2),
+        ),
+      );
+      return;
+    }
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (context) => Container(
+        height: MediaQuery.of(context).size.height * 0.7,
+        decoration: const BoxDecoration(
+          color: Color(0xFF1E1E2E),
+          borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+        ),
+        child: Column(
+          children: [
+            // Drag handle
+            Container(
+              margin: const EdgeInsets.symmetric(vertical: 12),
+              width: 40,
+              height: 4,
+              decoration: BoxDecoration(
+                color: Colors.white.withValues(alpha: 0.3),
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
+            // Header
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+              child: Row(
+                children: [
+                  const Icon(
+                    Icons.info_outline,
+                    color: Colors.amber,
+                    size: 24,
+                  ),
+                  const SizedBox(width: 12),
+                  const Text(
+                    'Detailed Explanation',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 20,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  const Spacer(),
+                  IconButton(
+                    onPressed: () => Navigator.pop(context),
+                    icon: const Icon(Icons.close, color: Colors.white),
+                  ),
+                ],
+              ),
+            ),
+            const Divider(color: Colors.white24, height: 1),
+            // Content
+            Expanded(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.all(20),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (hint != null) ...[
+                      const Text(
+                        'Hint',
+                        style: TextStyle(
+                          color: Colors.amber,
+                          fontSize: 16,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        hint,
+                        style: const TextStyle(
+                          color: Colors.white70,
+                          fontSize: 14,
+                          height: 1.5,
+                        ),
+                      ),
+                      if (explanation != null) const SizedBox(height: 20),
+                    ],
+                    if (explanation != null) ...[
+                      const Text(
+                        'Explanation',
+                        style: TextStyle(
+                          color: Colors.green,
+                          fontSize: 16,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        explanation,
+                        style: const TextStyle(
+                          color: Colors.white70,
+                          fontSize: 14,
+                          height: 1.5,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
