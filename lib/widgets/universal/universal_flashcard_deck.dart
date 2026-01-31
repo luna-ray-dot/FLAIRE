@@ -182,13 +182,13 @@ class _UniversalFlashcardDeckState extends State<UniversalFlashcardDeck> {
   }
 
   void _handleTimeUp() {
-    if (!_questionAnswered[_currentQuestionIndex]!) {
+    if (_questionAnswered[_currentQuestionIndex] != true) {
       _submitAnswer('', _currentQuestionIndex);
     }
   }
 
   void _submitAnswer(String answer, int questionIndex) async {
-    if (_questionAnswered[questionIndex]!) return;
+    if (_questionAnswered[questionIndex] == true) return;
 
     setState(() {
       _userAnswers[questionIndex] = answer;
