@@ -68,6 +68,7 @@ class UniversalQuestionFlashcard extends StatefulWidget {
     this.currentTtsText = '',
     this.onTextTap,
   });
+
   final String question;
   final List<String> options;
   final String? correctAnswer;
@@ -356,7 +357,15 @@ class _UniversalQuestionFlashcardState extends State<UniversalQuestionFlashcard>
   Widget _buildFlashcard() {
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
-      onTap: widget.allowFlip ? widget.onFlip : null,
+      onTap: widget.allowFlip
+          ? () {
+              // Defer parent's flip handler until after this frame to avoid
+              // calling setState when the widget tree is locked by the framework.
+              WidgetsBinding.instance.addPostFrameCallback((_) {
+                widget.onFlip?.call();
+              });
+            }
+          : null,
       child: AnimatedBuilder(
         animation: _flipAnimation,
         builder: (context, child) {
