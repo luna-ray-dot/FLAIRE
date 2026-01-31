@@ -40,8 +40,12 @@ class AudioLearningService extends ChangeNotifier {
   List<int> _wordEnds = [];
   Timer? _highlightTimer;
   Timer? _wordSimulationTimer; // Main timer for word simulation coordination
+  int _textStartOffset =
+      0; // Offset when speaking substring (for speed changes)
 
   /// Update TTS speed in real-time (restarts from current word)
+  /// ARCHITECTURE: Based on Microsoft Azure, Apple, and Web Speech API patterns
+  /// Speed changes MUST: 1) Stop speech, 2) Update rate, 3) Restart from position
   Future<void> updateSpeed(double newRate) async {
     if (!_isPlaying || _currentText == null) {
       _currentRate = newRate;
@@ -49,38 +53,36 @@ class AudioLearningService extends ChangeNotifier {
     }
 
     Logger.info(
-        '🔄 Speed change: ${_currentRate}x → ${newRate}x at word $_currentWordIndex');
+        '🔄 SPEED CHANGE: ${_currentRate}x → ${newRate}x at word $_currentWordIndex/${_currentWords.length}');
 
-    final wasPlaying = _isPlaying && !_isPaused;
     final currentIndex = _currentWordIndex;
 
-    // Cancel current simulation timer
+    // 1. STOP current speech completely
+    await _flutterTts.stop();
     _wordSimulationTimer?.cancel();
 
-    // Stop current TTS
-    await _flutterTts.stop();
-
-    // Update rate
+    // 2. UPDATE rate configuration
     _currentRate = newRate;
     await _flutterTts.setSpeechRate(newRate);
 
-    if (wasPlaying) {
-      // Restart from current word with new rate
+    // 3. RESTART from current word position
+    if (currentIndex < _wordStarts.length) {
+      final resumePosition = _wordStarts[currentIndex];
+      final remainingText = _currentText!.substring(resumePosition);
+
+      Logger.info('🎬 Restarting from word $currentIndex: "$remainingText"');
+
       _isPlaying = true;
       _isPaused = false;
 
-      // Start speaking from current position
-      await _flutterTts.speak(_currentText!);
+      // Speak remaining text - progress handler will fire for each word
+      await _flutterTts.speak(remainingText);
 
-      // Restart simulation from current word
-      _simulateWordHighlighting(
-        _currentText!,
-        newRate,
-        _currentOnWordBoundary!,
-        startFromIndex: currentIndex,
-      );
+      // Adjust word indices for progress handler (since we're speaking substring)
+      _textStartOffset = resumePosition;
 
-      Logger.info('✅ Resumed at ${newRate}x from word $currentIndex');
+      Logger.info(
+          '✅ Speed changed to ${newRate}x, speaking from position $resumePosition');
     }
 
     notifyListeners();
@@ -116,6 +118,8 @@ class AudioLearningService extends ChangeNotifier {
   }
 
   /// Convert text to speech with optional progress callback
+  /// ARCHITECTURE: Uses native progress handler (WordBoundary events) as primary
+  /// Falls back to simulation only if native handler is unavailable
   Future<void> speakText({
     required String text,
     String language = 'en-US',
@@ -139,6 +143,7 @@ class AudioLearningService extends ChangeNotifier {
       _currentPitch = pitch;
       _currentOnWordBoundary = onWordBoundary;
       _currentOnComplete = onComplete;
+      _textStartOffset = startFromPosition ?? 0;
 
       await _flutterTts.setLanguage(language);
       await _flutterTts.setSpeechRate(rate);
@@ -156,26 +161,42 @@ class AudioLearningService extends ChangeNotifier {
           _currentWordIndex = 0;
         }
 
-        // Try native handler first (works on iOS sometimes)
+        // PRIMARY: Try native progress handler (WordBoundary events)
+        // This is the CORRECT way - real-time events from TTS engine
+        bool progressHandlerWorks = false;
         try {
           _flutterTts.setProgressHandler(
-              (String word, int start, int end, String text) {
-            Logger.info('Native progress: $word at $start-$end');
-            onWordBoundary(word, start, end);
+              (String word, int start, int end, String speakingText) {
+            // Adjust indices if we're speaking a substring (after speed change)
+            final adjustedStart = start + _textStartOffset;
+            final adjustedEnd = end + _textStartOffset;
+
+            Logger.info(
+                '🎤 NATIVE PROGRESS: "$word" at $adjustedStart-$adjustedEnd (offset: $_textStartOffset)');
+
+            _currentWordIndex = _findWordIndexAtPosition(adjustedStart);
+            onWordBoundary(word, adjustedStart, adjustedEnd);
           });
+          progressHandlerWorks = true;
+          Logger.info(
+              '✅ Using NATIVE progress handler (real WordBoundary events)');
         } catch (e) {
-          Logger.info('Progress handler not available, using simulation');
+          Logger.info(
+              '⚠️ Native progress handler unavailable, using simulation fallback');
         }
 
-        // ALWAYS use simulation as backup since progress handler rarely works
-        _simulateWordHighlighting(text, rate, onWordBoundary,
-            startFromIndex: _currentWordIndex);
+        // FALLBACK: Use simulation only if native handler doesn't work
+        if (!progressHandlerWorks) {
+          _simulateWordHighlighting(text, rate, onWordBoundary,
+              startFromIndex: _currentWordIndex);
+        }
       }
 
       // Set up completion handler
       _flutterTts.setCompletionHandler(() {
         _isPlaying = false;
         _isPaused = false;
+        _textStartOffset = 0; // Reset offset
         notifyListeners();
         onComplete?.call();
       });
