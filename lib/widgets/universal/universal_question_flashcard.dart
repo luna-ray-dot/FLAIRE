@@ -548,9 +548,8 @@ class _UniversalQuestionFlashcardState extends State<UniversalQuestionFlashcard>
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Expanded(
-            child: _buildQuestionText(),
-          ),
+          // Question box - no longer expanded to allow more room for options
+          _buildQuestionText(),
           const SizedBox(height: 16),
           _buildAnswerOptions(),
           if (widget.hint != null && widget.hint!.isNotEmpty) ...[
@@ -694,10 +693,10 @@ class _UniversalQuestionFlashcardState extends State<UniversalQuestionFlashcard>
   Widget _buildQuestionText() {
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(20),
+      padding: const EdgeInsets.all(12), // Reduced from 20
       decoration: BoxDecoration(
         color: Colors.white.withValues(alpha: 0.1),
-        borderRadius: BorderRadius.circular(15),
+        borderRadius: BorderRadius.circular(12), // Reduced from 15
         border: Border.all(
           color: Colors.white.withValues(alpha: 0.3),
           width: 1,
@@ -715,9 +714,9 @@ class _UniversalQuestionFlashcardState extends State<UniversalQuestionFlashcard>
             widget.question,
             style: const TextStyle(
               color: Colors.white,
-              fontSize: 26, // Increased from 18
+              fontSize: 18, // Reduced from 26 for more compact display
               fontWeight: FontWeight.w500,
-              height: 1.4,
+              height: 1.3, // Reduced line height from 1.4
             ),
           ),
         ],
@@ -856,7 +855,7 @@ class _UniversalQuestionFlashcardState extends State<UniversalQuestionFlashcard>
             option != widget.correctAnswer;
 
         return Container(
-          margin: const EdgeInsets.only(bottom: 12),
+          margin: const EdgeInsets.only(bottom: 8), // Reduced from 12
           child: Material(
             color: Colors.transparent,
             child: InkWell(
@@ -866,7 +865,7 @@ class _UniversalQuestionFlashcardState extends State<UniversalQuestionFlashcard>
               borderRadius: BorderRadius.circular(12),
               child: AnimatedContainer(
                 duration: const Duration(milliseconds: 200),
-                padding: const EdgeInsets.all(16),
+                padding: const EdgeInsets.all(12), // Reduced from 16
                 decoration: BoxDecoration(
                   color: _getOptionColor(isSelected, isCorrect, isWrong),
                   borderRadius: BorderRadius.circular(12),
@@ -879,8 +878,8 @@ class _UniversalQuestionFlashcardState extends State<UniversalQuestionFlashcard>
                 child: Row(
                   children: [
                     Container(
-                      width: 32,
-                      height: 32,
+                      width: 28, // Reduced from 32
+                      height: 28, // Reduced from 32
                       decoration: BoxDecoration(
                         color:
                             _getOptionIconColor(isSelected, isCorrect, isWrong),
@@ -893,19 +892,21 @@ class _UniversalQuestionFlashcardState extends State<UniversalQuestionFlashcard>
                             color: _getOptionTextColor(
                                 isSelected, isCorrect, isWrong),
                             fontWeight: FontWeight.bold,
-                            fontSize: 22, // Increased from 16
+                            fontSize:
+                                16, // Reduced from 22 for more compact display
                           ),
                         ),
                       ),
                     ),
-                    const SizedBox(width: 16),
+                    const SizedBox(width: 12), // Reduced from 16
                     Expanded(
                       child: Text(
                         option,
                         style: TextStyle(
                           color: _getOptionTextColor(
                               isSelected, isCorrect, isWrong),
-                          fontSize: 22, // Increased from 16
+                          fontSize:
+                              16, // Reduced from 22 for more compact display
                           fontWeight:
                               isSelected ? FontWeight.w600 : FontWeight.w400,
                         ),
