@@ -183,6 +183,15 @@ class _UniversalQuestionFlashcardState extends State<UniversalQuestionFlashcard>
   void didUpdateWidget(UniversalQuestionFlashcard oldWidget) {
     super.didUpdateWidget(oldWidget);
 
+    // Animate flip when isFlipped changes
+    if (widget.isFlipped != oldWidget.isFlipped) {
+      if (widget.isFlipped) {
+        _flipController.forward();
+      } else {
+        _flipController.reverse();
+      }
+    }
+
     // Auto-scroll when highlight position changes
     if (widget.highlightStart != oldWidget.highlightStart &&
         widget.highlightStart >= 0) {
