@@ -404,55 +404,43 @@ class _UniversalQuestionFlashcardState extends State<UniversalQuestionFlashcard>
   }
 
   Widget _buildFlashcard() {
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: widget.allowFlip
-          ? () {
-              // Defer parent's flip handler until after this frame to avoid
-              // calling setState when the widget tree is locked by the framework.
-              WidgetsBinding.instance.addPostFrameCallback((_) {
-                widget.onFlip?.call();
-              });
-            }
-          : null,
-      child: AnimatedBuilder(
-        animation: _flipAnimation,
-        builder: (context, child) {
-          // 🐛 FIX #5: Safety check for disposed controller
-          if (!mounted) {
-            return _buildFront();
-          }
+    return AnimatedBuilder(
+      animation: _flipAnimation,
+      builder: (context, child) {
+        // 🐛 FIX #5: Safety check for disposed controller
+        if (!mounted) {
+          return _buildFront();
+        }
 
-          final isShowingFront = _flipAnimation.value < 0.5;
+        final isShowingFront = _flipAnimation.value < 0.5;
 
-          // 🐛 FIX #5: Calculate opacity with NaN and infinite guards
-          final rawOpacity = isShowingFront
-              ? (1.0 - _flipAnimation.value * 2)
-              : ((_flipAnimation.value - 0.5) * 2);
+        // 🐛 FIX #5: Calculate opacity with NaN and infinite guards
+        final rawOpacity = isShowingFront
+            ? (1.0 - _flipAnimation.value * 2)
+            : ((_flipAnimation.value - 0.5) * 2);
 
-          // Guard against NaN, infinite, and out-of-range values
-          final opacity = (rawOpacity.isNaN || rawOpacity.isInfinite)
-              ? 0.0
-              : rawOpacity.clamp(0.0, 1.0);
+        // Guard against NaN, infinite, and out-of-range values
+        final opacity = (rawOpacity.isNaN || rawOpacity.isInfinite)
+            ? 0.0
+            : rawOpacity.clamp(0.0, 1.0);
 
-          // Debug logging for opacity issues
-          if (opacity < 0.0 || opacity > 1.0) {
-            print(
-                '⚠️ OPACITY BUG: value=$opacity, animValue=${_flipAnimation.value}');
-          }
+        // Debug logging for opacity issues
+        if (opacity < 0.0 || opacity > 1.0) {
+          print(
+              '⚠️ OPACITY BUG: value=$opacity, animValue=${_flipAnimation.value}');
+        }
 
-          return Transform(
-            alignment: Alignment.center,
-            transform: Matrix4.identity()
-              ..setEntry(3, 2, 0.001) // Perspective
-              ..rotateY(_flipAnimation.value * 3.14159),
-            child: Opacity(
-              opacity: opacity,
-              child: isShowingFront ? _buildFront() : _buildBack(),
-            ),
-          );
-        },
-      ),
+        return Transform(
+          alignment: Alignment.center,
+          transform: Matrix4.identity()
+            ..setEntry(3, 2, 0.001) // Perspective
+            ..rotateY(_flipAnimation.value * 3.14159),
+          child: Opacity(
+            opacity: opacity,
+            child: isShowingFront ? _buildFront() : _buildBack(),
+          ),
+        );
+      },
     );
   }
 
