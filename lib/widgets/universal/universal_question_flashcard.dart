@@ -657,31 +657,6 @@ class _UniversalQuestionFlashcardState extends State<UniversalQuestionFlashcard>
               ),
             ),
           ),
-
-          const SizedBox(height: 16),
-
-          // Flip to Test button
-          if (widget.allowFlip)
-            Center(
-              child: ElevatedButton.icon(
-                onPressed: widget.onFlip,
-                icon: const Icon(Icons.flip, size: 20),
-                label: const Text(
-                  'Ready to Test? Flip Card',
-                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-                ),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: Colors.green.shade600,
-                  foregroundColor: Colors.white,
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 32, vertical: 14),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(25),
-                  ),
-                  elevation: 4,
-                ),
-              ),
-            ),
         ],
       ),
     );
