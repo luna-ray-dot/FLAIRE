@@ -595,10 +595,13 @@ class _FlashcardSessionScreenState extends State<FlashcardSessionScreen> {
                   duration: const Duration(milliseconds: 800),
                   curve: Curves.elasticOut,
                   builder: (context, value, child) {
+                    // 🐛 FIX #5: Clamp opacity to prevent assertion crashes
+                    final safeOpacity = value.clamp(0.0, 1.0);
+
                     return Transform.scale(
                       scale: 0.3 + (value * 0.7),
                       child: Opacity(
-                        opacity: value,
+                        opacity: safeOpacity,
                         child: Stack(
                           alignment: Alignment.center,
                           children: [
@@ -682,11 +685,15 @@ class _FlashcardSessionScreenState extends State<FlashcardSessionScreen> {
                             ...List.generate(8, (index) {
                               final angle = (index / 8) * 6.28;
                               final distance = 80 * value;
+                              // 🐛 FIX #5: Clamp particle opacity to prevent negative values
+                              final particleOpacity =
+                                  (1.0 - value).clamp(0.0, 1.0);
+
                               return Positioned(
                                 left: distance * math.cos(angle),
                                 top: distance * math.sin(angle),
                                 child: Opacity(
-                                  opacity: 1.0 - value,
+                                  opacity: particleOpacity,
                                   child: Icon(
                                     Icons.star,
                                     color: Colors.amber.shade300,
