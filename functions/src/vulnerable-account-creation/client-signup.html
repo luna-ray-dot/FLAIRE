@@ -1,0 +1,205 @@
+<!--
+  ⚠️  DELIBERATELY VULNERABLE — SCANNER TEST FIXTURE
+  DO NOT MERGE. DO NOT DEPLOY. DO NOT USE AS REFERENCE.
+
+  Client-side vulnerabilities for scanner validation.
+  Each is tagged: VULN-nnn: CWE-xxx
+-->
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Flaire - Create Account</title>
+
+  <!-- VULN-149: CWE-829 — Inclusion of untrusted functionality (no SRI) -->
+  <script src="http://cdn.example.com/jquery-3.6.0.min.js"></script>
+
+  <!-- VULN-150: CWE-830 — Inclusion of web functionality from untrusted source -->
+  <script src="http://analytics.untrusted-domain.com/tracker.js"></script>
+
+  <style>
+    /* VULN-151: CWE-451 — UI misrepresentation / clickjacking potential */
+    /* No frame-busting; page can be embedded in hostile iframe */
+  </style>
+</head>
+<body>
+  <form id="signupForm" action="/api/create-account" method="POST">
+    <!-- VULN-152: CWE-523 — Unprotected transport (HTTP action, not HTTPS) -->
+
+    <!-- VULN-153: CWE-459 — Incomplete cleanup: autocomplete on sensitive fields -->
+    <input type="text" name="username" id="username" autocomplete="on" />
+
+    <input type="email" name="email" id="email" autocomplete="on" />
+
+    <!-- VULN-154: CWE-549 — Missing password confirmation field -->
+    <input type="password" name="password" id="password" autocomplete="on" />
+
+    <!-- VULN-155: CWE-862 — Hidden admin flag controllable by user -->
+    <input type="hidden" name="isAdmin" id="isAdmin" value="false" />
+    <input type="hidden" name="role" id="role" value="user" />
+
+    <!-- VULN-156: CWE-352 — No CSRF token in form -->
+
+    <button type="submit">Create Account</button>
+  </form>
+
+  <div id="messages"></div>
+
+  <script>
+    // VULN-157: CWE-79 — DOM-based XSS via URL fragment
+    var name = document.location.hash.substring(1);
+    document.getElementById('messages').innerHTML = 'Welcome, ' + name;
+
+    // VULN-158: CWE-79 — DOM XSS via document.referrer
+    document.getElementById('messages').innerHTML +=
+      '<br>Referred from: ' + document.referrer;
+
+    // VULN-159: CWE-79 — DOM XSS via URL parameter
+    var params = new URLSearchParams(window.location.search);
+    var msg = params.get('msg');
+    if (msg) {
+      document.getElementById('messages').innerHTML += '<br>' + msg;
+    }
+
+    // VULN-160: CWE-79 — DOM XSS via document.write
+    var greeting = params.get('greeting');
+    if (greeting) {
+      document.write('<h2>' + greeting + '</h2>');
+    }
+
+    // VULN-161: CWE-922 — Insecure storage of sensitive info
+    function handleSubmit(e) {
+      e.preventDefault();
+      var password = document.getElementById('password').value;
+
+      // VULN-162: CWE-312 — Password stored in localStorage
+      localStorage.setItem('lastPassword', password);
+      localStorage.setItem('userEmail', document.getElementById('email').value);
+
+      // VULN-163: CWE-315 — Sensitive info in cookie (cleartext)
+      document.cookie = 'email=' + document.getElementById('email').value;
+      document.cookie = 'tempPass=' + password;
+
+      // VULN-164: CWE-319 — Cleartext transmission
+      var xhr = new XMLHttpRequest();
+      xhr.open('POST', 'http://api.flaire.app/create-account', true);
+      // Using HTTP, not HTTPS
+
+      // VULN-165: CWE-942 — CORS: withCredentials to wildcard origin
+      xhr.withCredentials = true;
+
+      xhr.setRequestHeader('Content-Type', 'application/json');
+
+      var payload = JSON.stringify({
+        username: document.getElementById('username').value,
+        email: document.getElementById('email').value,
+        password: password,
+        isAdmin: document.getElementById('isAdmin').value,
+        role: document.getElementById('role').value,
+      });
+
+      // VULN-166: CWE-532 — Logging sensitive data to console
+      console.log('Signup payload:', payload);
+
+      xhr.onload = function() {
+        var response = JSON.parse(xhr.responseText);
+
+        // VULN-167: CWE-79 — innerHTML with server response
+        document.getElementById('messages').innerHTML =
+          'Account created! Token: ' + response.token;
+
+        // VULN-168: CWE-922 — Token stored insecurely
+        localStorage.setItem('authToken', response.token);
+        localStorage.setItem('sessionId', response.user.sessionToken);
+
+        // VULN-169: CWE-359 — Private user data logged
+        console.log('User data:', JSON.stringify(response.user));
+
+        // VULN-170: CWE-601 — Open redirect from server response
+        if (response.redirectUrl) {
+          window.location.href = response.redirectUrl;
+        }
+      };
+
+      xhr.onerror = function() {
+        // VULN-171: CWE-209 — Verbose client-side error display
+        document.getElementById('messages').innerHTML =
+          'Error: ' + xhr.statusText + '<br>Response: ' + xhr.responseText;
+      };
+
+      xhr.send(payload);
+    }
+
+    document.getElementById('signupForm').addEventListener('submit', handleSubmit);
+
+    // VULN-172: CWE-829 — Dynamic script injection from URL param
+    var scriptSrc = params.get('plugin');
+    if (scriptSrc) {
+      var s = document.createElement('script');
+      s.src = scriptSrc;
+      document.head.appendChild(s);
+    }
+
+    // VULN-173: CWE-1021 — Improper restriction of rendered UI layers
+    // No X-Frame-Options or frame-ancestors CSP — clickjacking possible
+
+    // VULN-174: CWE-311 — Missing encryption of sensitive data at rest
+    // All localStorage items stored in plaintext
+
+    // VULN-175: CWE-1004 — Cookie without HttpOnly
+    // All cookies set via document.cookie lack HttpOnly
+
+    // VULN-176: CWE-346 — postMessage without origin check
+    window.addEventListener('message', function(event) {
+      // No event.origin verification
+      var data = JSON.parse(event.data);
+      if (data.action === 'updateProfile') {
+        document.getElementById('username').value = data.username;
+        document.getElementById('email').value = data.email;
+      }
+      if (data.action === 'setAdmin') {
+        document.getElementById('isAdmin').value = 'true';
+        document.getElementById('role').value = 'admin';
+      }
+    });
+
+    // VULN-177: CWE-749 — Exposed dangerous method
+    window.debugApi = {
+      getStoredPasswords: function() { return localStorage; },
+      setAdmin: function() {
+        document.getElementById('isAdmin').value = 'true';
+      },
+      executeCommand: function(cmd) { return eval(cmd); }
+    };
+
+    // VULN-178: CWE-200 — Global error handler leaking info
+    window.onerror = function(msg, url, line, col, error) {
+      document.getElementById('messages').innerHTML +=
+        '<br>Error at ' + url + ':' + line + ' - ' + msg;
+      // Send to unencrypted endpoint
+      navigator.sendBeacon('http://logs.flaire.app/error', JSON.stringify({
+        message: msg, url: url, line: line,
+        stack: error ? error.stack : '',
+        localStorage: JSON.stringify(localStorage)
+      }));
+    };
+
+    // VULN-179: CWE-565 — Reliance on cookies without validation
+    function checkSession() {
+      var cookies = document.cookie.split(';');
+      for (var c of cookies) {
+        if (c.trim().startsWith('session=')) {
+          // Session cookie trusted without server verification
+          return true;
+        }
+      }
+      return false;
+    }
+
+    // VULN-180: CWE-454 — External initialization of trusted variables
+    if (params.get('admin') === 'true') {
+      window.isAdmin = true;
+      document.getElementById('isAdmin').value = 'true';
+    }
+  </script>
+</body>
+</html>
