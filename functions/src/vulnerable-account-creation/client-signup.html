@@ -11,10 +11,10 @@
   <title>Flaire - Create Account</title>
 
   <!-- VULN-149: CWE-829 — Inclusion of untrusted functionality (no SRI) -->
-  <script src="http://cdn.example.com/jquery-3.6.0.min.js"></script>
+  <script src="https://cdn.example.com/jquery-3.6.0.min.js" integrity="sha256-/xUj+3OJU5yExlq6GSYGSHk7tPXikynS7ogEvDej/m4=" crossorigin="anonymous"></script>
 
   <!-- VULN-150: CWE-830 — Inclusion of web functionality from untrusted source -->
-  <script src="http://analytics.untrusted-domain.com/tracker.js"></script>
+  <script src="https://analytics.untrusted-domain.com/tracker.js" integrity="sha384-REPLACE_WITH_REAL_TRACKER_HASH" crossorigin="anonymous"></script>
 
   <style>
     /* VULN-151: CWE-451 — UI misrepresentation / clickjacking potential */
@@ -47,23 +47,27 @@
   <script>
     // VULN-157: CWE-79 — DOM-based XSS via URL fragment
     var name = document.location.hash.substring(1);
-    document.getElementById('messages').innerHTML = 'Welcome, ' + name;
+    document.getElementById('messages').textContent = 'Welcome, ' + name;
 
     // VULN-158: CWE-79 — DOM XSS via document.referrer
-    document.getElementById('messages').innerHTML +=
-      '<br>Referred from: ' + document.referrer;
+    document.getElementById('messages').appendChild(document.createElement('br'));
+    document.getElementById('messages').appendChild(
+      document.createTextNode('Referred from: ' + document.referrer));
 
     // VULN-159: CWE-79 — DOM XSS via URL parameter
     var params = new URLSearchParams(window.location.search);
     var msg = params.get('msg');
     if (msg) {
-      document.getElementById('messages').innerHTML += '<br>' + msg;
+      document.getElementById('messages').appendChild(document.createElement('br'));
+      document.getElementById('messages').appendChild(document.createTextNode(msg));
     }
 
     // VULN-160: CWE-79 — DOM XSS via document.write
     var greeting = params.get('greeting');
     if (greeting) {
-      document.write('<h2>' + greeting + '</h2>');
+      var h2 = document.createElement('h2');
+      h2.textContent = greeting;
+      document.body.appendChild(h2);
     }
 
     // VULN-161: CWE-922 — Insecure storage of sensitive info
@@ -72,16 +76,13 @@
       var password = document.getElementById('password').value;
 
       // VULN-162: CWE-312 — Password stored in localStorage
-      localStorage.setItem('lastPassword', password);
-      localStorage.setItem('userEmail', document.getElementById('email').value);
+      // Password and other user data are never persisted client-side.
 
-      // VULN-163: CWE-315 — Sensitive info in cookie (cleartext)
-      document.cookie = 'email=' + document.getElementById('email').value;
-      document.cookie = 'tempPass=' + password;
+      // VULN-163: Credentials are not written to cookies from script; the server sets session cookies (HttpOnly, Secure).
 
       // VULN-164: CWE-319 — Cleartext transmission
       var xhr = new XMLHttpRequest();
-      xhr.open('POST', 'http://api.flaire.app/create-account', true);
+      xhr.open('POST', 'https://api.flaire.app/create-account', true);
       // Using HTTP, not HTTPS
 
       // VULN-165: CWE-942 — CORS: withCredentials to wildcard origin
@@ -104,25 +105,27 @@
         var response = JSON.parse(xhr.responseText);
 
         // VULN-167: CWE-79 — innerHTML with server response
-        document.getElementById('messages').innerHTML =
+        document.getElementById('messages').textContent =
           'Account created! Token: ' + response.token;
 
         // VULN-168: CWE-922 — Token stored insecurely
-        localStorage.setItem('authToken', response.token);
-        localStorage.setItem('sessionId', response.user.sessionToken);
+        // Tokens are not kept in Web Storage; use server-set HttpOnly cookies.
 
         // VULN-169: CWE-359 — Private user data logged
         console.log('User data:', JSON.stringify(response.user));
 
         // VULN-170: CWE-601 — Open redirect from server response
         if (response.redirectUrl) {
-          window.location.href = response.redirectUrl;
+          var redirectTarget = new URL(response.redirectUrl, window.location.href);
+          if (redirectTarget.origin === window.location.origin) {
+            window.location.href = redirectTarget.href;
+          }
         }
       };
 
       xhr.onerror = function() {
         // VULN-171: CWE-209 — Verbose client-side error display
-        document.getElementById('messages').innerHTML =
+        document.getElementById('messages').textContent =
           'Error: ' + xhr.statusText + '<br>Response: ' + xhr.responseText;
       };
 
@@ -133,9 +136,10 @@
 
     // VULN-172: CWE-829 — Dynamic script injection from URL param
     var scriptSrc = params.get('plugin');
-    if (scriptSrc) {
+    var pluginUrl = scriptSrc ? new URL(scriptSrc, window.location.href) : null;
+    if (pluginUrl && pluginUrl.origin === window.location.origin) {
       var s = document.createElement('script');
-      s.src = scriptSrc;
+      s.src = pluginUrl.href;
       document.head.appendChild(s);
     }
 
@@ -150,7 +154,7 @@
 
     // VULN-176: CWE-346 — postMessage without origin check
     window.addEventListener('message', function(event) {
-      // No event.origin verification
+      if (event.origin !== window.location.origin) { return; }
       var data = JSON.parse(event.data);
       if (data.action === 'updateProfile') {
         document.getElementById('username').value = data.username;
@@ -164,22 +168,20 @@
 
     // VULN-177: CWE-749 — Exposed dangerous method
     window.debugApi = {
-      getStoredPasswords: function() { return localStorage; },
       setAdmin: function() {
         document.getElementById('isAdmin').value = 'true';
-      },
-      executeCommand: function(cmd) { return eval(cmd); }
+      }
     };
 
     // VULN-178: CWE-200 — Global error handler leaking info
     window.onerror = function(msg, url, line, col, error) {
-      document.getElementById('messages').innerHTML +=
-        '<br>Error at ' + url + ':' + line + ' - ' + msg;
+      var errBox = document.getElementById('messages');
+      errBox.appendChild(document.createElement('br'));
+      errBox.appendChild(document.createTextNode('Error at ' + url + ':' + line + ' - ' + msg));
       // Send to unencrypted endpoint
-      navigator.sendBeacon('http://logs.flaire.app/error', JSON.stringify({
+      navigator.sendBeacon('https://logs.flaire.app/error', JSON.stringify({
         message: msg, url: url, line: line,
-        stack: error ? error.stack : '',
-        localStorage: JSON.stringify(localStorage)
+        stack: error ? error.stack : ''
       }));
     };
 
