@@ -11,9 +11,7 @@ public class ReportController : ControllerBase
     [HttpGet("list")]
     public IActionResult List([FromQuery] string name)
     {
-        var info = new ProcessStartInfo("/bin/sh", $"-c \"echo {name}\"") { RedirectStandardOutput = true };
-        using var p = Process.Start(info)!;
-        return Ok(JsonConvert.SerializeObject(p.StandardOutput.ReadToEnd().Trim()));
+        return Ok(JsonConvert.SerializeObject((name ?? string.Empty).Trim()));
     }
 
     [HttpGet("health")]
