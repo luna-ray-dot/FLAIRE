@@ -1,0 +1,4 @@
+{
+  // the version the team has
+  "sdk": { "version": "8.0.404", "rollForward": "latestFeature" }
+}
