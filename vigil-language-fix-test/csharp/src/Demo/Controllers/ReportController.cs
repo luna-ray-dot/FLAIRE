@@ -8,12 +8,20 @@ namespace Demo.Controllers;
 [Route("api/[controller]")]
 public class ReportController : ControllerBase
 {
+    private static bool IsSafeName_p1(string value)
+    {
+        return System.Text.RegularExpressions.Regex.IsMatch(value, @"^[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)*$");
+    }
+
     [HttpGet("list")]
     public IActionResult List([FromQuery] string name)
     {
-        var info = new ProcessStartInfo("/bin/sh", $"-c \"echo {name}\"") { RedirectStandardOutput = true };
-        using var p = Process.Start(info)!;
-        return Ok(JsonConvert.SerializeObject(p.StandardOutput.ReadToEnd().Trim()));
+        var trimmed = (name ?? string.Empty).Trim();
+        if (trimmed.Length > 0 && !IsSafeName_p1(trimmed))
+        {
+            return BadRequest("invalid name");
+        }
+        return Ok(JsonConvert.SerializeObject(trimmed));
     }
 
     [HttpGet("health")]
